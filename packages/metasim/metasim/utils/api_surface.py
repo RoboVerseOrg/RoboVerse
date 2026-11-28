@@ -55,6 +55,7 @@ PUBLIC_MODULES: tuple[str, ...] = (
     "metasim.bench.prompts",
     "metasim.bench.suite",
     "metasim.bench.remote",
+    "metasim.bench.video",
     "metasim.queries.base",
     "metasim.utils.site_util",
     "metasim.utils.state",

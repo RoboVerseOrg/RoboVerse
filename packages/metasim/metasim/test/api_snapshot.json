@@ -233,9 +233,14 @@
      "default": true,
      "kind": "KEYWORD_ONLY",
      "name": "task_name"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "on_observation"
     }
    ],
-   "signature": "(env, policy: 'Policy', protocol: 'EvalProtocol', *, policy_info: 'dict[str, Any] | None' = None, on_episode: 'Callable[[EpisodeResult], None] | None' = None, task_name: 'str | None' = None) -> 'BenchmarkResult'"
+   "signature": "(env, policy: 'Policy', protocol: 'EvalProtocol', *, policy_info: 'dict[str, Any] | None' = None, on_episode: 'Callable[[EpisodeResult], None] | None' = None, task_name: 'str | None' = None, on_observation: 'Callable[[Any, dict[int, int]], None] | None' = None) -> 'BenchmarkResult'"
   }
  },
  "metasim.bench.instances": {
@@ -2021,6 +2026,135 @@
     }
    ],
    "signature": "(report: 'dict[str, Any]') -> 'str'"
+  }
+ },
+ "metasim.bench.video": {
+  "EpisodeVideoRecorder": {
+   "bases": [],
+   "kind": "class",
+   "methods": {
+    "__init__": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "out_dir"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "stem"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "camera"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "fps"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "max_episodes"
+      }
+     ],
+     "signature": "(self, out_dir: 'str | os.PathLike', *, stem: 'str' = 'episode', camera: 'str | None' = None, fps: 'int' = 30, max_episodes: 'int | None' = None) -> 'None'"
+    },
+    "on_episode": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "episode"
+      }
+     ],
+     "signature": "(self, episode: 'Any') -> 'None'"
+    },
+    "on_observation": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "obs"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "running"
+      }
+     ],
+     "signature": "(self, obs: 'Any', running: 'dict[int, int]') -> 'None'"
+    },
+    "summary": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      }
+     ],
+     "signature": "(self) -> 'dict[str, Any]'"
+    },
+    "write": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "path"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "frames"
+      }
+     ],
+     "signature": "(self, path: 'str', frames: 'list[np.ndarray]') -> 'None'"
+    }
+   }
+  },
+  "frame_from_observation": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "obs"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "camera"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "env_id"
+    }
+   ],
+   "signature": "(obs: 'Any', camera: 'str', env_id: 'int') -> 'np.ndarray'"
   }
  },
  "metasim.constants": {

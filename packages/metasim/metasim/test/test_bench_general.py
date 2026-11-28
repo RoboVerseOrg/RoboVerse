@@ -756,7 +756,7 @@ def test_health_task_classifies_outcomes(monkeypatch, tmp_path):
         "mute": [_episode(0, False), _episode(1, False)],
     }
 
-    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None):
+    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None):
         return BenchmarkResult(
             task=task_name,
             simulator="mujoco",
@@ -823,7 +823,7 @@ def test_health_reliability_flags_a_checker_the_hold_policy_satisfies_and_a_flak
 
     verdicts = {"replay": [[True, True], [True, True]], "hold": [[False, True]]}
 
-    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None):
+    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None):
         flags = verdicts[policy.name].pop(0)
         return BenchmarkResult(
             task=task_name, simulator="mujoco", robots=["bot"], num_envs=1, protocol=protocol.to_dict(),
@@ -881,7 +881,7 @@ def test_bench_run_streams_each_episode_then_saves_the_result(monkeypatch, tmp_p
 
     seen = []
 
-    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None):
+    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None):
         for ep in (_episode(0, True), _episode(1, False)):
             on_episode(ep)  # the stream must accept a real EpisodeResult
             seen.append((tmp_path / "r.json.episodes.jsonl").read_text().count("\n"))

@@ -39,6 +39,7 @@ from .result import (
     wilson_interval,
 )
 from .suite import BenchmarkSuite, SuiteTask, get_suite, list_suites, register_suite, suite_report, suite_table
+from .video import EpisodeVideoRecorder
 
 __all__ = [
     "ACCESS_PROFILES",
@@ -52,6 +53,7 @@ __all__ = [
     "BenchmarkSuite",
     "ConformanceReport",
     "EpisodeResult",
+    "EpisodeVideoRecorder",
     "EvalProtocol",
     "HoldPolicy",
     "Policy",

@@ -14,8 +14,10 @@ fi
 export PYTHONPATH="$PWD/packages/metasim:$PWD${PYTHONPATH:+:$PYTHONPATH}"
 # MUJOCO_GL is chosen by metasim.sim.gl at the `python -m metasim` entry (EGL only where libEGL is loadable)
 mkdir -p "$out"
+# --video: the first replay episode of every task is kept as an mp4 next to the result files (the evidence
+# behind a row of health.md; a task that turns red can be watched before it is unregistered)
 "$py" -m metasim bench health --sim "$sim" --episodes 5 --threshold 0.8 --floor --repeat 2 --isolate auto \
-  --device "${ROBOVERSE_GATE_DEVICE:-cpu}" --out-dir "$out" || status=$?
+  --device "${ROBOVERSE_GATE_DEVICE:-cpu}" --out-dir "$out" --video "$out/videos" --video-episodes 1 || status=$?
 echo "gate exit: ${status:-0} (1 = at least one task is low / unreliable / flaky / invalid / error)"
 # the robot sweep: every config the robot packages define, six checks each (robots.md is published with health.md);
 # on Isaac Sim each robot's simulator check runs in its own process (--isolate auto)

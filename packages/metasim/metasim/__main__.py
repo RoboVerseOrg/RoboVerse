@@ -226,6 +226,12 @@ def _bench_run(args: argparse.Namespace) -> int:
         raise SystemExit(f"invalid protocol: {err}") from err
     policy, policy_info = _make_policy(args)
     try:
+        cameras = _video_cameras(
+            args.task,
+            getattr(args, "camera", None),
+            video=getattr(args, "video", None),
+            camera=getattr(args, "video_camera", None),
+        )
         env = _make_env(
             args.task,
             sim=args.sim,
@@ -233,17 +239,20 @@ def _bench_run(args: argparse.Namespace) -> int:
             num_envs=args.num_envs,
             gui=args.gui,
             device=args.device,
-            cameras=getattr(args, "camera", None),
+            cameras=cameras,
         )
     except (KeyError, ValueError) as err:
         raise SystemExit(f"cannot build {args.task} on {args.sim}: {err}") from err
+    if cameras:
+        args.camera = list(cameras)
     _apply_demos_override(env, getattr(args, "demos", None))
+    robots = "+".join(r.name for r in env.scenario.robots) or "norobot"
     out = args.out
     if out is None:
-        robots = "+".join(r.name for r in env.scenario.robots) or "norobot"
         stamp = time.strftime("%Y%m%d-%H%M%S")
         slug = re.sub(r"[^A-Za-z0-9_.+-]+", "_", f"{args.task}__{robots}__{args.sim}__{policy.name}__{stamp}")
         out = f"bench_results/{slug}.json"
+    recorder = _video_recorder(args, stem=f"{args.task}__{robots}__{args.sim}__{policy.name}")
     # every finished episode is appended to <out>.episodes.jsonl as it ends, so a crash or a kill at
     # episode 49 of 50 keeps 49 rows; the file is removed once the complete result is saved
     partial = f"{out}.episodes.jsonl"
@@ -254,13 +263,23 @@ def _bench_run(args: argparse.Namespace) -> int:
             _report_episode(ep)
             stream.write(json.dumps(dataclasses.asdict(ep)) + "\n")
             stream.flush()
+            if recorder is not None:
+                recorder.on_episode(ep)
 
         try:
             result = evaluate(
-                env, policy, protocol, policy_info=policy_info, on_episode=on_episode, task_name=args.task
+                env,
+                policy,
+                protocol,
+                policy_info=policy_info,
+                on_episode=on_episode,
+                task_name=args.task,
+                on_observation=recorder.on_observation if recorder is not None else None,
             )
             if getattr(args, "camera", None):
                 result.notes["cameras"] = list(args.camera)
+            if recorder is not None:
+                result.notes["videos"] = recorder.summary()
             if getattr(args, "demos", None):
                 result.notes["demos"] = args.demos  # scored from these instances, not the task's own
             # saved before close(): a backend whose shutdown ends the process (Isaac Sim's fast shutdown) must
@@ -281,6 +300,53 @@ def _apply_demos_override(env, demos: str | None) -> None:
     if demos:
         env.traj_filepath = demos
         env.__dict__.pop("_bench_instance_pool", None)
+
+
+def _video_cameras(task: str, cameras: list[str] | None, *, video: str | None, camera: str | None) -> list[str] | None:
+    """The preset cameras to add so that ``--video`` has something to record.
+
+    Without ``--video`` the list is returned as given. With it, a task whose scenario renders no camera and
+    whose run adds none gets the ``front`` preset; ``--video-camera NAME`` must be a camera the task renders,
+    one of the ``--camera`` presets, or a preset name, which is then added.
+    """
+    if not video:
+        return cameras
+    import sys
+
+    from metasim.bench.cameras import CAMERA_PRESETS, camera_preset
+    from metasim.task.registry import get_task_class
+
+    scenario = getattr(get_task_class(task), "scenario", None)
+    rendered = {c.name for c in (getattr(scenario, "cameras", None) or [])}
+    rendered |= {camera_preset(name).name for name in cameras or []}
+    if camera:
+        if camera in rendered:
+            return cameras
+        if camera in CAMERA_PRESETS:
+            return [*(cameras or []), camera]
+        raise SystemExit(
+            f"--video-camera {camera!r}: {task} renders {sorted(rendered) or 'no camera'}; give one of those or a "
+            f"preset ({sorted(CAMERA_PRESETS)})"
+        )
+    if rendered:
+        return cameras
+    print(f"bench: {task} renders no camera; adding the `front` preset for --video", file=sys.stderr)
+    return [*(cameras or []), "front"]
+
+
+def _video_recorder(args: argparse.Namespace, *, stem: str):
+    """An :class:`EpisodeVideoRecorder` for ``--video DIR``, or ``None``."""
+    video = getattr(args, "video", None)
+    if not video:
+        return None
+    from metasim.bench import EpisodeVideoRecorder
+
+    camera = getattr(args, "video_camera", None)
+    if camera:
+        from metasim.bench.cameras import CAMERA_PRESETS
+
+        camera = CAMERA_PRESETS[camera].name if camera in CAMERA_PRESETS else camera  # `il` renders as camera0
+    return EpisodeVideoRecorder(video, stem=stem, camera=camera, max_episodes=getattr(args, "video_episodes", None))
 
 
 def _bench_record(args: argparse.Namespace) -> int:
@@ -404,7 +470,7 @@ def _write_suite_report(suite, results, out_dir: str, *, policy: str | None = No
     return report
 
 
-def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, out_path: str):
+def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, out_path: str, split: str = ""):
     """Score one suite task in a child interpreter (``bench run``) and load its result file.
 
     Isaac Sim boots Kit once per process and ends the process in ``close()``, so the tasks of a suite cannot
@@ -442,6 +508,12 @@ def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, ou
         cmd += ["--robot", robot]
     for cam in getattr(args, "camera", None) or ():
         cmd += ["--camera", cam]
+    if getattr(args, "video", None):
+        cmd += ["--video", os.path.join(args.video, split)]
+        if getattr(args, "video_camera", None):
+            cmd += ["--video-camera", args.video_camera]
+        if getattr(args, "video_episodes", None) is not None:
+            cmd += ["--video-episodes", str(args.video_episodes)]
     if getattr(args, "policy_url", None):
         cmd += ["--policy-url", args.policy_url]
         for kv in args.require_metadata or ():
@@ -501,11 +573,17 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                 policy_name = "remote" if getattr(args, "policy_url", None) else args.policy.rsplit(":", 1)[-1]
                 robots = "+".join(entry.robots) or "task"
                 out_path = os.path.join(out_dir, f"{split}__{entry.task}__{robots}__{policy_name}.json")
-                result = _suite_task_isolated(entry, protocol, args, sim, out_path)
+                result = _suite_task_isolated(entry, protocol, args, sim, out_path, split)
                 result.notes["suite"] = {"name": suite.name, "split": split}
                 result.save(out_path)
             else:
                 policy, policy_info = _make_policy(args)
+                cameras = _video_cameras(
+                    entry.task,
+                    getattr(args, "camera", None),
+                    video=getattr(args, "video", None),
+                    camera=getattr(args, "video_camera", None),
+                )
                 env = _make_env(
                     entry.task,
                     sim=sim,
@@ -513,15 +591,34 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                     num_envs=args.num_envs,
                     gui=False,
                     device=args.device,
-                    cameras=getattr(args, "camera", None),
+                    cameras=cameras,
                 )
                 try:
+                    robots = "+".join(r.name for r in (getattr(env.scenario, "robots", None) or [])) or "norobot"
+                    recorder = None
+                    if getattr(args, "video", None):
+                        video_args = argparse.Namespace(**{**vars(args), "video": os.path.join(args.video, split)})
+                        recorder = _video_recorder(video_args, stem=f"{entry.task}__{robots}__{sim}__{policy.name}")
+
+                    def on_episode(ep, recorder=recorder) -> None:
+                        _report_episode(ep)
+                        if recorder is not None:
+                            recorder.on_episode(ep)
+
                     result = evaluate(
-                        env, policy, protocol, policy_info=policy_info, on_episode=_report_episode, task_name=entry.task
+                        env,
+                        policy,
+                        protocol,
+                        policy_info=policy_info,
+                        on_episode=on_episode,
+                        task_name=entry.task,
+                        on_observation=recorder.on_observation if recorder is not None else None,
                     )
                     result.notes["suite"] = {"name": suite.name, "split": split}
-                    if getattr(args, "camera", None):
-                        result.notes["cameras"] = list(args.camera)
+                    if cameras:
+                        result.notes["cameras"] = list(cameras)
+                    if recorder is not None:
+                        result.notes["videos"] = recorder.summary()
                     robots = "+".join(result.robots) or "norobot"
                     result.save(
                         os.path.join(out_dir, f"{split}__{entry.task}__{robots}__{policy.name}.json")
@@ -649,6 +746,12 @@ def _health_task_isolated(name: str, args: argparse.Namespace) -> dict:
         cmd += ["--floor"]
     if getattr(args, "repeat", 1) and args.repeat > 1:
         cmd += ["--repeat", str(args.repeat)]
+    if getattr(args, "video", None):
+        cmd += ["--video", args.video]
+        if getattr(args, "video_camera", None):
+            cmd += ["--video-camera", args.video_camera]
+        if getattr(args, "video_episodes", None) is not None:
+            cmd += ["--video-episodes", str(args.video_episodes)]
     os.makedirs(os.path.join(args.out_dir, "logs"), exist_ok=True)
     log_path = os.path.join(args.out_dir, "logs", f"{name}.log")
     with open(log_path, "w") as log_file:
@@ -724,6 +827,13 @@ def _health_task(name: str, args: argparse.Namespace) -> dict:
         if args.robot:
             updates["robots"] = list(args.robot)
         scenario = task_cls.scenario.replace(**updates)
+        cameras = _video_cameras(
+            name, None, video=getattr(args, "video", None), camera=getattr(args, "video_camera", None)
+        )
+        if cameras:
+            from metasim.bench.cameras import with_cameras
+
+            scenario = with_cameras(scenario, cameras)
         device = args.device or ("cuda" if torch.cuda.is_available() else "cpu")
         protocol = EvalProtocol(episodes=args.episodes, max_episode_steps=args.max_steps, seed=args.seed, name="health")
         env = task_cls(scenario, device)
@@ -737,10 +847,23 @@ def _health_task(name: str, args: argparse.Namespace) -> dict:
                     # an unphysical initial state replays differently in every consumer; the score would be noise
                     row.update(status="invalid", detail=f"{len(problems)} out-of-limit joint value(s): {problems[0]}")
                 else:
-                    result = evaluate(env, ReplayPolicy(), protocol, policy_info={"spec": "replay"}, task_name=name)
+                    robots = "+".join(r.name for r in (getattr(env.scenario, "robots", None) or [])) or "norobot"
+                    recorder = _video_recorder(args, stem=f"{name}__{robots}__{args.sim}__replay")
+                    result = evaluate(
+                        env,
+                        ReplayPolicy(),
+                        protocol,
+                        policy_info={"spec": "replay"},
+                        task_name=name,
+                        on_episode=recorder.on_episode if recorder is not None else None,
+                        on_observation=recorder.on_observation if recorder is not None else None,
+                    )
                     robots = "+".join(result.robots) or "norobot"
                     if getattr(args, "demos", None):
                         result.notes["demos"] = args.demos
+                    if recorder is not None:
+                        result.notes["videos"] = recorder.summary()
+                        row["videos"] = len(recorder.paths)
                     path = result.save(os.path.join(args.out_dir, f"{name}__{robots}__{args.sim}__replay.json"))
                     summary = result.summary
                     row.update(episodes=summary["episodes"], result=str(path))
@@ -928,6 +1051,22 @@ _BUILTIN_POLICIES = ("hold", "random", "replay")
 _PROMPT_SPLITS = ("canonical", "train", "heldout")
 
 
+def _add_video_args(parser) -> None:
+    """``--video DIR [--video-camera NAME] [--video-episodes N]``: one mp4 per scored episode."""
+    parser.add_argument(
+        "--video",
+        metavar="DIR",
+        help="write one mp4 per scored episode into DIR, from a camera the task renders (the `front` preset is "
+        'added to a task without one); the files are listed in the result\'s notes["videos"]',
+    )
+    parser.add_argument(
+        "--video-camera", metavar="NAME", help="camera to record (a scenario camera or a preset; default: the first)"
+    )
+    parser.add_argument(
+        "--video-episodes", type=int, metavar="N", help="record only the first N episodes (default: all of them)"
+    )
+
+
 def _add_remote_args(parser) -> None:
     parser.add_argument("--policy-url", help="score a policy served by `bench serve` at this URL (replaces --policy)")
     parser.add_argument(
@@ -987,6 +1126,7 @@ def _add_bench(sub) -> None:
     r.add_argument("--device", help="torch device (default: cuda if available)")
     r.add_argument("--gui", action="store_true", help="run with the simulator viewer (default headless)")
     r.add_argument("--out", help="result path (default: bench_results/<task>__<robot>__<sim>__<policy>__<time>.json)")
+    _add_video_args(r)
     _add_remote_args(r)
     r.set_defaults(func=_bench_run)
     rc = bs.add_parser("record", help="record demos with a policy into the {robot: [demos]} file the gate replays")
@@ -1041,6 +1181,7 @@ def _add_bench(sub) -> None:
     sr = sus.add_parser("run", help="score a policy on every task of a suite; exit 1 unless every task scored")
     sr.add_argument("--suite", required=True)
     sr.add_argument("--split", help="one split only (default: all)")
+    _add_video_args(sr)
     sr.add_argument("--sim", help="backend (default: the suite's)")
     sr.add_argument("--num-envs", type=int, default=1)
     sr.add_argument("--episodes", type=int, help="override the suite protocol's episode count (smoke runs)")
@@ -1093,6 +1234,7 @@ def _add_bench(sub) -> None:
     )
     h.add_argument("--device", help="torch device (default: cuda if available)")
     h.add_argument("--out-dir", default="bench_results/health", help="result files, health.json and health.md")
+    _add_video_args(h)
     h.add_argument(
         "--isolate",
         choices=("auto", "always", "never"),
