@@ -1045,10 +1045,24 @@ def _bench_matrix(args: argparse.Namespace) -> int:
 
 
 def _bench_validate(args: argparse.Namespace) -> int:
+    """``bench validate``: every file (and every ``*.json`` under a directory, report files aside) against the schema."""
+    from pathlib import Path
+
     from metasim.bench import validate_result
 
-    bad = 0
+    files: list[Path] = []
     for p in args.paths:
+        path = Path(p)
+        if path.is_dir():
+            found = sorted(f for f in path.rglob("*.json") if f.name not in _REPORT_FILES)
+            if not found:
+                print(f"FAIL  {p}: no result files under this directory")
+                return 1
+            files.extend(found)
+        else:
+            files.append(path)
+    bad = 0
+    for p in files:
         try:
             with open(p) as f:
                 validate_result(json.load(f))
@@ -1263,8 +1277,8 @@ def _add_bench(sub) -> None:
     mx = bs.add_parser("matrix", help="methods x access tiers: task-macro success from result files / directories")
     mx.add_argument("paths", nargs="+")
     mx.set_defaults(func=_bench_matrix)
-    v = bs.add_parser("validate", help="check result files against the schema")
-    v.add_argument("paths", nargs="+")
+    v = bs.add_parser("validate", help="check result files (or every result file under a directory) against the schema")
+    v.add_argument("paths", nargs="+", help="result files or directories (a submission directory under results/)")
     v.set_defaults(func=_bench_validate)
 
 
