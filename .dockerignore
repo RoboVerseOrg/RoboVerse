@@ -1,0 +1,27 @@
+# Build context for docker/eval/Dockerfile: the two packages and their metadata, nothing that is downloaded,
+# generated or a working copy. Assets live in the mounted roboverse_data, never in the image.
+.git
+.github
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+.coverage
+roboverse_data
+packages/metasim/roboverse_data
+packages/metasim/docs
+packages/metasim/Dockerfile
+docs
+results
+bench_results
+gate_out
+scratch*
+scratchpad
+wt
+venv*
+.venv*
+*.egg-info
+third_party
+tools
+examples
