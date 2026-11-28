@@ -280,6 +280,7 @@ def evaluate(
     policy_info: dict[str, Any] | None = None,
     on_episode: Callable[[EpisodeResult], None] | None = None,
     task_name: str | None = None,
+    on_observation: Callable[[Any, dict[int, int]], None] | None = None,
 ) -> BenchmarkResult:
     """Score ``policy`` on ``env`` under ``protocol``.
 
@@ -291,6 +292,11 @@ def evaluate(
             hyper-parameters). ``name`` and ``kind`` are filled from the policy when absent.
         on_episode: Called with every finished :class:`EpisodeResult` (progress bars, streaming logs).
         task_name: The registry name of the task (the class name is used when not given).
+        on_observation: Called with every observation the policy is about to act on (after the resets that
+            start episodes and after every step) and ``{env slot: episode index}`` for the slots that are
+            scoring an episode at that moment; idle slots are absent. Video recorders and observation logs
+            hang here (:class:`metasim.bench.video.EpisodeVideoRecorder`); the hook sees the full observation,
+            not the access-restricted one the policy gets.
 
     Seeding: a handler's ``set_seed`` is one RNG for the whole batch, so the episodes started by one
     reset call share a seed, the lowest planned seed among them (``protocol.seed + episode``); with
@@ -392,11 +398,19 @@ def evaluate(
         covered_all = calls == 1 and (sorted(explicit or default) == list(range(num_envs)) or auto_reset)
         return _obs_after_reset(env, returned, covered_all, obs_before)
 
+    def observed(obs, slots: list[int] | None = None) -> None:
+        """Hand ``obs`` to ``on_observation`` for the scoring slots (``slots`` narrows it to the ones just reset)."""
+        if on_observation is not None:
+            chosen = running.items() if slots is None else ((i, running[i]) for i in slots if i in running)
+            on_observation(obs, {env_id: run.episode for env_id, run in chosen})
+
     obs = start(list(range(num_envs)), None)
+    observed(obs)
 
     while running:
         actions = policy.act(restrict_observation(obs, access), ctx)
         obs, reward, terminated, time_out, info = env.step(actions)
+        observed(obs)  # the frame that ends an episode belongs to it: the hook runs before the slot is released
         term, tout, succ, rew = _step_to_host(
             terminated, time_out, _step_success(env, info, terminated), reward, num_envs
         )
@@ -438,6 +452,7 @@ def evaluate(
             if not queue and not running:
                 break  # the plan is exhausted; nothing left to put the finished slots back into
             obs = start(finished, obs)
+            observed(obs, finished)  # the slots still mid-episode already saw this step's frame
 
     results.sort(key=lambda e: e.index)
     policy_record = {"name": getattr(policy, "name", type(policy).__name__), "kind": type(policy).__qualname__}

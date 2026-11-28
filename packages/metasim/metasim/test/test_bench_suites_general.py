@@ -823,7 +823,7 @@ def test_cli_suite_run_writes_one_result_per_task_and_reports_a_broken_one(monke
             raise RuntimeError("asset missing for c")
         return _Env(task)
 
-    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None):
+    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None):
         return _result(task_name, 2, protocol.episodes, policy=policy.name, protocol=protocol)
 
     monkeypatch.setattr(bench, "get_suite", lambda name: SUITE)

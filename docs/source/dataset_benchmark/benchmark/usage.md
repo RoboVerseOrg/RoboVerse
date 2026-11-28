@@ -227,6 +227,44 @@ also writes the failed episodes (for failure datasets); a JSON sidecar next to t
 policy, protocol, and how many episodes were kept. Recorded this way on 2026-11-28: the five tabletop
 tasks, 20 episodes each with the scripted skills, every set replaying at 1.0 under the gate.
 
+## Evidence videos
+
+A result file says *that* a policy succeeded; a reviewer of a leaderboard row, a checker under
+suspicion or a freshly recorded demo set needs to see *how*. `--video DIR` on `bench run`,
+`bench health` and `bench suite run` writes one mp4 per scored episode, from a camera the task
+renders, exactly as the backend rendered it for the policy (no extra lights, no overlay):
+
+```bash
+python -m metasim bench run --task pick_cube --sim mujoco --policy replay --episodes 10 \
+    --video results/videos/pick_cube                      # pick_cube__franka__mujoco__replay__ep000.mp4 ...
+python -m metasim bench health --sim mujoco --floor --repeat 2 --video results/videos/health \
+    --video-episodes 1                                    # the first replay episode of every task
+python -m metasim bench suite run --suite tabletop-mujoco --policy-url http://127.0.0.1:8000 \
+    --access visual --camera front --video results/videos/tabletop   # one folder per split
+```
+
+The files are numbered by episode index, so a row of the result's `episodes` list and its file
+match by number, and the result's `notes["videos"]` records the directory, the camera, the frame
+size and the files (plus `not_recorded` when `--video-episodes N` capped the set). A task whose
+scenario renders no camera gets the `front` preset added for the run; `--video-camera NAME` picks
+one of the task's cameras or a preset (`front`, `side`, `top`, `il`). Every frame is one control
+step, from the reset that starts the episode to the step that ends it, encoded H.264 at 30 fps.
+
+From Python the same recorder hangs off the evaluator's observation hook:
+
+```python
+from metasim.bench import EpisodeVideoRecorder, EvalProtocol, ReplayPolicy, evaluate
+
+rec = EpisodeVideoRecorder("videos", stem="pick_cube__franka__mujoco__replay", camera="front")
+result = evaluate(env, ReplayPolicy(), EvalProtocol(episodes=10),
+                  on_episode=rec.on_episode, on_observation=rec.on_observation)
+result.notes["videos"] = rec.summary()
+```
+
+`on_observation(obs, running)` receives every observation the policy is about to act on, with
+`{env slot: episode index}` for the slots scoring an episode at that moment; it sees the full
+observation, not the access-restricted one the policy gets, so it also serves observation logs.
+
 ## Methods x perspectives: the first matrix
 
 The tiers only pay off when several *method families* are scored under several of them with one
