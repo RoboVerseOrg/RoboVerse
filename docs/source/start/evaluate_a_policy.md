@@ -40,8 +40,9 @@ python -m metasim bench run --task pick_cube --sim mujoco --policy metasim.bench
 ```
 
 Each run writes `bench_results/<task>__<robot>__<sim>__<policy>__<time>.json`: every episode's success,
-steps, seed and instance, plus provenance (simulator versions, asset hashes). `bench summarize <files>`
-pools them into a table with Wilson intervals.
+steps, seed and instance, plus provenance (simulator versions, asset hashes, the command). `bench summarize <files>`
+pools them into a table with Wilson intervals. Add `--video videos/` to any run to keep one mp4 per episode,
+from the camera the policy saw, next to the numbers.
 
 ## 3. Plug in your policy
 

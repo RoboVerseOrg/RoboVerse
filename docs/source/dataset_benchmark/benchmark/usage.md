@@ -28,9 +28,9 @@ python -m metasim bench run --task stack_cube --sim mujoco --robot franka \
 python -m metasim bench run --task stack_cube --sim mujoco --policy my_pkg.eval:MyPolicy \
     --checkpoint ckpt/policy.pt --policy-arg device=cuda --episodes 50 --seed 0
 
-# pool result files into a leaderboard table; check files against the schema
+# pool result files into a leaderboard table; check files (or a whole submission directory) against the schema
 python -m metasim bench summarize results/
-python -m metasim bench validate results/*.json
+python -m metasim bench validate results/tabletop-mujoco/2026-11-28-il-ddpm-dit
 ```
 
 `bench run` builds the task from its registry name, applies `--sim`, `--robot`, `--num-envs`
