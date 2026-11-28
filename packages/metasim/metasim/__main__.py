@@ -201,6 +201,18 @@ def _score_line(summary: dict) -> str:
     return f"{summary['episodes']} episode(s), success undefined (the task declares no success signal)"
 
 
+_INVOCATION: list[str] | None = None
+"""The arguments ``main`` parsed, so a result records the command that produced it even when called in-process."""
+
+
+def _command_line() -> str:
+    """``python -m metasim ...`` as it was invoked, for a result's ``notes["command"]``."""
+    import shlex
+
+    argv = sys.argv[1:] if _INVOCATION is None else _INVOCATION
+    return "python -m metasim " + shlex.join(argv)
+
+
 def _bench_run(args: argparse.Namespace) -> int:
     import dataclasses
     import re
@@ -276,6 +288,7 @@ def _bench_run(args: argparse.Namespace) -> int:
                 task_name=args.task,
                 on_observation=recorder.on_observation if recorder is not None else None,
             )
+            result.notes["command"] = _command_line()
             if getattr(args, "camera", None):
                 result.notes["cameras"] = list(args.camera)
             if recorder is not None:
@@ -615,6 +628,7 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                         on_observation=recorder.on_observation if recorder is not None else None,
                     )
                     result.notes["suite"] = {"name": suite.name, "split": split}
+                    result.notes["command"] = _command_line()
                     if cameras:
                         result.notes["cameras"] = list(cameras)
                     if recorder is not None:
@@ -859,6 +873,7 @@ def _health_task(name: str, args: argparse.Namespace) -> dict:
                         on_observation=recorder.on_observation if recorder is not None else None,
                     )
                     robots = "+".join(result.robots) or "norobot"
+                    result.notes["command"] = _command_line()
                     if getattr(args, "demos", None):
                         result.notes["demos"] = args.demos
                     if recorder is not None:
@@ -1609,6 +1624,8 @@ def main(argv: list[str] | None = None) -> int:
     _add_bench(sub)
     _add_robot(sub)
     args = parser.parse_args(argv)
+    global _INVOCATION
+    _INVOCATION = list(sys.argv[1:] if argv is None else argv)
     return args.func(args)
 
 
