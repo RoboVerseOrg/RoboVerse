@@ -275,3 +275,55 @@ def test_robot_cfg_asset_fields_name_their_format(cls: type[RobotCfg]):
     if instance is None:
         pytest.skip(f"{cls.__name__} abstract template")
     assert check_asset_fields(instance) == [], f"{cls.__name__}: {check_asset_fields(instance)}"
+
+
+def _floating_base_mjcf_params():
+    out = []
+    for cls in _all_concrete_robot_cfgs():
+        cfg = _try_instantiate(cls)
+        if cfg is None or getattr(cfg, "fix_base_link", True) or not isinstance(getattr(cfg, "mjcf_path", None), str):
+            continue  # fixed base, or an abstract config whose MJCF a subclass fills in
+        out.append(pytest.param(cls, id=cls.__name__))
+    return out
+
+
+@pytest.mark.parametrize("cls", _floating_base_mjcf_params())
+def test_floating_base_robot_spawns_on_the_floor(cls: type[RobotCfg]):
+    """A legged robot built from its config alone must stand on the ground plane, not in it.
+
+    The MuJoCo handler places a robot at ``default_position`` composed with the MJCF root's own ``pos``; a
+    humanoid whose MJCF roots the pelvis at the origin (the H1 family) therefore spawned with its legs 1.1 m
+    below the floor until the configs declared a height. Tasks set the root pose in their initial states, so
+    only bare scenarios (robot check, galleries, a first ``bench run`` on a new robot) see this; it is still a
+    wrong default. Judged at the config's default joint pose with bounding spheres, so a few centimetres below
+    zero is the sphere, not the foot.
+    """
+    import mujoco
+
+    from metasim.utils.hf_util import check_and_download_single
+
+    cfg = cls()
+    try:
+        check_and_download_single(cfg.mjcf_path)
+        model = mujoco.MjModel.from_xml_path(cfg.mjcf_path)
+    except Exception as err:  # asset not on the Hub or not loadable here: the robot check reports that, not this test
+        pytest.skip(f"{cls.__name__}: MJCF not available ({type(err).__name__}: {str(err)[:80]})")
+    data = mujoco.MjData(model)
+    for joint, value in (cfg.default_joint_positions or {}).items():
+        jid = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, joint)
+        if jid >= 0 and model.jnt_type[jid] in (mujoco.mjtJoint.mjJNT_HINGE, mujoco.mjtJoint.mjJNT_SLIDE):
+            data.qpos[model.jnt_qposadr[jid]] = float(value)
+    mujoco.mj_forward(model, data)
+    geoms = [
+        g for g in range(model.ngeom) if model.geom_bodyid[g] != 0 and model.geom_type[g] != mujoco.mjtGeom.mjGEOM_PLANE
+    ]
+    if not geoms:
+        pytest.skip(f"{cls.__name__}: the MJCF has no body geoms to judge")
+    lowest = float((data.geom_xpos[geoms, 2] - model.geom_rbound[geoms]).min())
+    spawn_z = float((getattr(cfg, "default_position", None) or (0.0, 0.0, 0.0))[2])
+    floor = lowest + spawn_z
+    assert floor > -0.15, (
+        f"{cls.__name__} spawns with its lowest geom {-floor:.2f} m below the floor at the default pose "
+        f"(MJCF lowest bound {lowest:+.3f} m, default_position z={spawn_z:.2f}); declare `default_position` so the "
+        "robot stands on the ground plane"
+    )
