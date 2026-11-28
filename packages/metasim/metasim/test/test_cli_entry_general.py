@@ -147,6 +147,19 @@ def test_summarize_matrix_and_validate_read_files_and_directories(tmp_path, caps
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("ok    ") and lines[1].startswith("FAIL  ") and lines[2].startswith("FAIL  ")
     assert cli.main(["bench", "validate", str(d / "a.json")]) == 0
+    capsys.readouterr()
+    assert cli.main(["bench", "validate", str(d)]) == 1, "a directory is walked: broken.json is under it"
+    lines = capsys.readouterr().out.splitlines()
+    assert [line[:4] for line in lines] == ["ok  ", "ok  ", "FAIL"] and "suite.json" not in "".join(lines), (
+        "report files next to the results are not validated as results"
+    )
+    (d / "broken.json").unlink()
+    assert cli.main(["bench", "validate", str(d)]) == 0
+    (tmp_path / "empty").mkdir(exist_ok=True)
+    assert cli.main(["bench", "validate", str(tmp_path / "empty")]) == 1
+    assert "no result files" in capsys.readouterr().out
+    assert cli.main(["bench", "validate", str(tmp_path / "nowhere.json")]) == 1, "a missing file is a FAIL line"
+    assert capsys.readouterr().out.startswith("FAIL  ")
 
 
 def test_suite_report_scores_result_files_against_the_suite(suite, tmp_path, capsys):

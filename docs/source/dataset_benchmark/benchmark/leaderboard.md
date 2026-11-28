@@ -130,53 +130,53 @@ Methods are comparable within a tier column only; the `*` marks a method scored 
 
 Provenance, one row per result file:
 
-| task | policy | tier | episodes | seed | cap (source) | checkpoint | usage | command |
-|---|---|---|---|---|---|---|---|---|
-| lift_peg_upright | hold | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | hold | visual | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | llm-agent | agent-privileged | 10 | 0 | 534 (demos) | - | llm_calls 23, llm_tokens 45124, tool_calls 23 | - |
-| lift_peg_upright | llm-agent | agent-skills | 10 | 0 | 534 (demos) | - | llm_calls 48, llm_tokens 79834, tool_calls 46 | - |
-| lift_peg_upright | openvla-7b[bridge_orig] | visual | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | random | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | random | visual | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | replay | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | scripted | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| pick_cube | hold | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | hold | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | llm-agent | agent-privileged | 10 | 0 | 250 (task (below the demo budget)) | - | llm_calls 10, llm_tokens 17349, tool_calls 10 | - |
-| pick_cube | llm-agent | agent-skills | 10 | 0 | 250 (task (below the demo budget)) | - | llm_calls 51, llm_tokens 76422, tool_calls 51 | - |
-| pick_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | random | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | random | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pull_cube | hold | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | hold | visual | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | llm-agent | agent-privileged | 10 | 0 | 237 (demos) | - | llm_calls 11, llm_tokens 20742, tool_calls 11 | - |
-| pull_cube | llm-agent | agent-skills | 10 | 0 | 237 (demos) | - | llm_calls 43, llm_tokens 72447, tool_calls 41 | - |
-| pull_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | random | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | random | visual | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | replay | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | scripted | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| push_cube | hold | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | hold | visual | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | llm-agent | agent-privileged | 10 | 0 | 216 (demos) | - | llm_calls 10, llm_tokens 17893, tool_calls 10 | - |
-| push_cube | llm-agent | agent-skills | 10 | 0 | 216 (demos) | - | llm_calls 42, llm_tokens 70406, tool_calls 41 | - |
-| push_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | random | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | random | visual | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | replay | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | scripted | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| stack_cube | hold | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | hold | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | llm-agent | agent-privileged | 10 | 0 | 250 (task (below the demo budget)) | - | llm_calls 27, llm_tokens 55203, tool_calls 27 | - |
-| stack_cube | llm-agent | agent-skills | 10 | 0 | 250 (task (below the demo budget)) | - | llm_calls 78, llm_tokens 141141, tool_calls 77 | - |
-| stack_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | random | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | random | visual | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
+| task | policy | tier | episodes | seed | cap (source) | s / episode | checkpoint | usage | command |
+|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | hold | privileged | 10 | 0 | 534 (demos) | 0.4 | - | - | - |
+| lift_peg_upright | hold | visual | 10 | 0 | 534 (demos) | 2.5 | - | - | - |
+| lift_peg_upright | llm-agent | agent-privileged | 10 | 0 | 534 (demos) | 6.1 | - | llm_calls 23, llm_tokens 45124, tool_calls 23 | - |
+| lift_peg_upright | llm-agent | agent-skills | 10 | 0 | 534 (demos) | 15.7 | - | llm_calls 48, llm_tokens 79834, tool_calls 46 | - |
+| lift_peg_upright | openvla-7b[bridge_orig] | visual | 10 | 0 | 534 (demos) | 51.3 | - | - | - |
+| lift_peg_upright | random | privileged | 10 | 0 | 534 (demos) | 0.5 | - | - | - |
+| lift_peg_upright | random | visual | 10 | 0 | 534 (demos) | 2.5 | - | - | - |
+| lift_peg_upright | replay | privileged | 10 | 0 | 534 (demos) | 0.2 | - | - | - |
+| lift_peg_upright | scripted | privileged | 10 | 0 | 534 (demos) | 0.4 | - | - | - |
+| pick_cube | hold | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.4 | - | - | - |
+| pick_cube | hold | visual | 10 | 0 | 250 (task (below the demo budget)) | 1.5 | - | - | - |
+| pick_cube | llm-agent | agent-privileged | 10 | 0 | 250 (task (below the demo budget)) | 1.9 | - | llm_calls 10, llm_tokens 17349, tool_calls 10 | - |
+| pick_cube | llm-agent | agent-skills | 10 | 0 | 250 (task (below the demo budget)) | 9.4 | - | llm_calls 51, llm_tokens 76422, tool_calls 51 | - |
+| pick_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 250 (task (below the demo budget)) | 27.2 | - | - | - |
+| pick_cube | random | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.4 | - | - | - |
+| pick_cube | random | visual | 10 | 0 | 250 (task (below the demo budget)) | 1.5 | - | - | - |
+| pick_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.3 | - | - | - |
+| pick_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.3 | - | - | - |
+| pull_cube | hold | privileged | 10 | 0 | 237 (demos) | 0.2 | - | - | - |
+| pull_cube | hold | visual | 10 | 0 | 237 (demos) | 1.1 | - | - | - |
+| pull_cube | llm-agent | agent-privileged | 10 | 0 | 237 (demos) | 3.2 | - | llm_calls 11, llm_tokens 20742, tool_calls 11 | - |
+| pull_cube | llm-agent | agent-skills | 10 | 0 | 237 (demos) | 14.3 | - | llm_calls 43, llm_tokens 72447, tool_calls 41 | - |
+| pull_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 237 (demos) | 22.8 | - | - | - |
+| pull_cube | random | privileged | 10 | 0 | 237 (demos) | 0.2 | - | - | - |
+| pull_cube | random | visual | 10 | 0 | 237 (demos) | 1.1 | - | - | - |
+| pull_cube | replay | privileged | 10 | 0 | 237 (demos) | 0.1 | - | - | - |
+| pull_cube | scripted | privileged | 10 | 0 | 237 (demos) | 0.3 | - | - | - |
+| push_cube | hold | privileged | 10 | 0 | 216 (demos) | 0.2 | - | - | - |
+| push_cube | hold | visual | 10 | 0 | 216 (demos) | 1.0 | - | - | - |
+| push_cube | llm-agent | agent-privileged | 10 | 0 | 216 (demos) | 1.9 | - | llm_calls 10, llm_tokens 17893, tool_calls 10 | - |
+| push_cube | llm-agent | agent-skills | 10 | 0 | 216 (demos) | 14.8 | - | llm_calls 42, llm_tokens 70406, tool_calls 41 | - |
+| push_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 216 (demos) | 20.5 | - | - | - |
+| push_cube | random | privileged | 10 | 0 | 216 (demos) | 0.2 | - | - | - |
+| push_cube | random | visual | 10 | 0 | 216 (demos) | 1.1 | - | - | - |
+| push_cube | replay | privileged | 10 | 0 | 216 (demos) | 0.1 | - | - | - |
+| push_cube | scripted | privileged | 10 | 0 | 216 (demos) | 0.2 | - | - | - |
+| stack_cube | hold | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.3 | - | - | - |
+| stack_cube | hold | visual | 10 | 0 | 250 (task (below the demo budget)) | 1.2 | - | - | - |
+| stack_cube | llm-agent | agent-privileged | 10 | 0 | 250 (task (below the demo budget)) | 7.1 | - | llm_calls 27, llm_tokens 55203, tool_calls 27 | - |
+| stack_cube | llm-agent | agent-skills | 10 | 0 | 250 (task (below the demo budget)) | 26.7 | - | llm_calls 78, llm_tokens 141141, tool_calls 77 | - |
+| stack_cube | openvla-7b[bridge_orig] | visual | 10 | 0 | 250 (task (below the demo budget)) | 24.5 | - | - | - |
+| stack_cube | random | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.3 | - | - | - |
+| stack_cube | random | visual | 10 | 0 | 250 (task (below the demo budget)) | 1.2 | - | - | - |
+| stack_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.2 | - | - | - |
+| stack_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | 0.4 | - | - | - |
 
 ### 2026-11-28-il-ddpm-dit
 
@@ -193,13 +193,13 @@ Provenance, one row per result file:
 
 Provenance, one row per result file:
 
-| task | policy | tier | episodes | seed | cap (source) | checkpoint | usage | command |
-|---|---|---|---|---|---|---|---|---|
-| lift_peg_upright | il | visual | 20 | 0 | 800 (task) | `f025538698` | - | - |
-| pick_cube | il | visual | 20 | 0 | 250 (task (below the demo budget)) | `299ffba9d3` | - | - |
-| pull_cube | il | visual | 20 | 0 | 237 (demos) | `3312081932` | - | - |
-| push_cube | il | visual | 20 | 0 | 216 (demos) | `2408c853c6` | - | - |
-| stack_cube | il | visual | 20 | 0 | 250 (task (below the demo budget)) | `0d6d1ead8e` | - | - |
+| task | policy | tier | episodes | seed | cap (source) | s / episode | checkpoint | usage | command |
+|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | il | visual | 20 | 0 | 800 (task) | 31.0 | `f025538698` | - | - |
+| pick_cube | il | visual | 20 | 0 | 250 (task (below the demo budget)) | 15.6 | `299ffba9d3` | - | - |
+| pull_cube | il | visual | 20 | 0 | 237 (demos) | 17.5 | `3312081932` | - | - |
+| push_cube | il | visual | 20 | 0 | 216 (demos) | 14.0 | `2408c853c6` | - | - |
+| stack_cube | il | visual | 20 | 0 | 250 (task (below the demo budget)) | 20.1 | `0d6d1ead8e` | - | - |
 
 ### 2026-11-28-isaacsim-twin
 
@@ -221,15 +221,15 @@ Provenance, one row per result file:
 
 Provenance, one row per result file:
 
-| task | policy | tier | episodes | seed | cap (source) | checkpoint | usage | command |
-|---|---|---|---|---|---|---|---|---|
-| lift_peg_upright | replay | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| lift_peg_upright | scripted | privileged | 10 | 0 | 534 (demos) | - | - | - |
-| pick_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pick_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| pull_cube | replay | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| pull_cube | scripted | privileged | 10 | 0 | 237 (demos) | - | - | - |
-| push_cube | replay | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| push_cube | scripted | privileged | 10 | 0 | 216 (demos) | - | - | - |
-| stack_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
-| stack_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | - | - | - |
+| task | policy | tier | episodes | seed | cap (source) | s / episode | checkpoint | usage | command |
+|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | replay | privileged | 10 | 0 | 534 (demos) | 3.1 | - | - | - |
+| lift_peg_upright | scripted | privileged | 10 | 0 | 534 (demos) | 19.3 | - | - | - |
+| pick_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | 3.1 | - | - | - |
+| pick_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | 3.5 | - | - | - |
+| pull_cube | replay | privileged | 10 | 0 | 237 (demos) | 2.1 | - | - | - |
+| pull_cube | scripted | privileged | 10 | 0 | 237 (demos) | 6.6 | - | - | - |
+| push_cube | replay | privileged | 10 | 0 | 216 (demos) | 2.1 | - | - | - |
+| push_cube | scripted | privileged | 10 | 0 | 216 (demos) | 4.0 | - | - | - |
+| stack_cube | replay | privileged | 10 | 0 | 250 (task (below the demo budget)) | 4.5 | - | - | - |
+| stack_cube | scripted | privileged | 10 | 0 | 250 (task (below the demo budget)) | 7.0 | - | - | - |

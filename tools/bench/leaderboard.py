@@ -63,11 +63,13 @@ def provenance_table(results) -> str:
     Tier, episode count and seed come from the protocol; the episode cap and its source (``demos`` = a
     multiple of the demo lengths, ``task`` = the task's own time-out, ``protocol`` = a flag) and the
     command from the notes the run wrote; the checkpoint hash and the usage counters from the policy
-    record. A dash is a run that predates the field (the command is recorded since MetaSim 1.1).
+    record; seconds per episode is the run's wall clock over its episodes (simulation and policy time together,
+    on whatever machine ran it), the number a team budgets an evaluation with. A dash is a run that predates
+    the field (the command is recorded since MetaSim 1.1).
     """
     lines = [
-        "| task | policy | tier | episodes | seed | cap (source) | checkpoint | usage | command |",
-        "|---|---|---|---|---|---|---|---|---|",
+        "| task | policy | tier | episodes | seed | cap (source) | s / episode | checkpoint | usage | command |",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in sorted(results, key=lambda r: (r.task, str(r.policy.get("name")), _tier(r))):
         notes = r.notes if isinstance(r.notes, dict) else {}
@@ -75,9 +77,12 @@ def provenance_table(results) -> str:
         cap_label = f"{cap} ({notes.get('episode_cap_source', '?')})" if cap else "-"
         sha = r.policy.get("checkpoint_sha256") if isinstance(r.policy, dict) else None
         command = notes.get("command")
+        per_episode = (
+            f"{r.wall_time_s / len(r.episodes):.1f}" if r.wall_time_s is not None and r.episodes else "-"
+        )  # wall clock of the whole run over its episodes: what a team budgets with (policy time included)
         lines.append(
             f"| {r.task} | {r.policy.get('name')} | {_tier(r)} | {len(r.episodes)} | {r.protocol.get('seed', '-')} | "
-            f"{cap_label} | {('`' + str(sha)[:10] + '`') if sha else '-'} | {_usage(r)} | "
+            f"{cap_label} | {per_episode} | {('`' + str(sha)[:10] + '`') if sha else '-'} | {_usage(r)} | "
             f"{('`' + str(command).replace('|', chr(92) + '|') + '`') if command else '-'} |"
         )
     return "\n".join(lines)
