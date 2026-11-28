@@ -15,6 +15,22 @@ python -m metasim bench list                                           # the reg
 Assets and demos download from the Hub on first use. Isaac Sim 6 is the second verified engine:
 `tools/install/isaacsim6.sh`.
 
+The same thing as a container (MuJoCo on CPU, headless rendering, no telemetry), for a CI job or a
+machine you do not want to set up:
+
+```bash
+docker build -t roboverse-eval -f docker/eval/Dockerfile .      # or pull ghcr.io/roboverseorg/roboverse-eval:<release>
+docker run --rm -v "$PWD/roboverse_data:/opt/roboverse/roboverse_data" -v "$PWD/out:/out" roboverse-eval \
+    bench run --task pick_cube --sim mujoco --policy replay --episodes 10 --out /out/pick_cube.json
+docker run --rm --network host -v "$PWD/roboverse_data:/opt/roboverse/roboverse_data" -v "$PWD/out:/out" roboverse-eval \
+    bench suite run --suite tabletop-mujoco --policy-url http://127.0.0.1:8000 --access visual --camera front --out-dir /out
+```
+
+The entry point is `python -m metasim`, so every command below works unchanged after the image name.
+Mount `roboverse_data` so the downloaded assets survive between runs, and an output directory for the
+result files (and `--video` clips). The image is built and smoke-tested on every pull request that
+touches it (`.github/workflows/eval-image.yml`) and published to GHCR on each release tag.
+
 ## 2. Run the baselines
 
 ```bash
