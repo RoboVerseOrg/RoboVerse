@@ -12,6 +12,10 @@ class H1SimpleHandCfg(RobotCfg):
 
     enabled_gravity: bool = True
     fix_base_link: bool = False
+    default_position: tuple[float, float, float] = (0.0, 0.0, 1.20)
+    """Where the pelvis spawns when a scenario gives no initial state: the MJCF roots the robot at the origin,
+    so without this the legs would be below the floor (lowest geom 1.195 m under the pelvis at the
+    default pose). Tasks set the root pose in their initial states; this only places a bare robot."""
     enabled_self_collisions: bool = False
     collapse_fixed_joints: bool = True
 

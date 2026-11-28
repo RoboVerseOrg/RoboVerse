@@ -16,6 +16,10 @@ class H1Cfg(RobotCfg):
     mjx_mjcf_path: str = "roboverse_data/robots/h1/mjcf/mjx_h1.xml"
     enabled_gravity: bool = True
     fix_base_link: bool = False
+    default_position: tuple[float, float, float] = (0.0, 0.0, 1.14)
+    """Where the pelvis spawns when a scenario gives no initial state: the MJCF roots the robot at the origin,
+    so without this the legs would be below the floor (lowest geom 1.135 m under the pelvis at the
+    default pose). Tasks set the root pose in their initial states; this only places a bare robot."""
     enabled_self_collisions: bool = False
     isaacgym_flip_visual_attachments: bool = False
     collapse_fixed_joints: bool = True

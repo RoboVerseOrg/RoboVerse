@@ -61,7 +61,7 @@ without `ee_body_name` is not judged here); the config's joint limits agree with
 every joint the config drives exists in the MJCF and is driven by at most one MJCF actuator (the handler matches
 an actuator to its joint by its transmission, so a Menagerie hand's `lh_A_WRJ2` drives `lh_WRJ2` as is; a tendon- or
 site-driven actuator has no action slot and is reported); and holding the default pose for 200 steps leaves every joint within 0.05 rad and a
-fixed base within 1 cm (a floating base is reported, not judged). `tests/test_roboverse_robot_cfg_validation.py`
+fixed base within 1 cm (a floating base is reported, not judged; give a legged robot whose MJCF roots it at the origin a `default_position` so it spawns standing, as the H1 configs do). `tests/test_roboverse_robot_cfg_validation.py`
 runs the config part on every pull request. On 2026-11-28 Franka, YAM and the Sharpa hand pass all six on
 MuJoCo, and Franka passes them on Isaac Sim 6 (YAM has no USD, which the assets row says).
 
