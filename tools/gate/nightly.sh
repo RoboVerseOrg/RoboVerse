@@ -2,7 +2,9 @@
 # tools/gate/nightly.sh <sim> <out_dir>
 # The task gate on one backend: `bench health --floor --repeat 2` over every registered task, isolated per task
 # for backends that boot once per process (Isaac Sim). Environment: ROBOVERSE_GATE_PYTHON points at the venv
-# for <sim> (defaults: $PWD/.venv/bin/python; for isaacsim $ISAACSIM_PYTHON); ACCEPT_EULA etc. for Isaac.
+# for <sim> (defaults: $PWD/.venv/bin/python; for isaacsim $ISAACSIM_PYTHON; `python` inside the evaluation
+# image, which is how the hosted MuJoCo lane runs it); ACCEPT_EULA etc. for Isaac. Exits 2 with the path it
+# looked for when the interpreter is missing, 1 when a task or robot is red, 0 when the night is green.
 set -euo pipefail
 sim=${1:?sim}
 out=${2:?out_dir}
@@ -10,6 +12,10 @@ py=${ROBOVERSE_GATE_PYTHON:-$PWD/.venv/bin/python}
 if [ "$sim" = isaacsim ]; then
   py=${ISAACSIM_PYTHON:-$py}
   export ACCEPT_EULA=Y OMNI_KIT_ACCEPT_EULA=YES PRIVACY_CONSENT=Y OPENBLAS_NUM_THREADS=1
+fi
+if ! command -v "$py" >/dev/null 2>&1 && [ ! -x "$py" ]; then
+  echo "nightly.sh: no interpreter at '$py'; set ROBOVERSE_GATE_PYTHON (or ISAACSIM_PYTHON for isaacsim) to the venv that runs $sim" >&2
+  exit 2
 fi
 export PYTHONPATH="$PWD/packages/metasim:$PWD${PYTHONPATH:+:$PYTHONPATH}"
 # MUJOCO_GL is chosen by metasim.sim.gl at the `python -m metasim` entry (EGL only where libEGL is loadable)

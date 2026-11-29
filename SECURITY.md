@@ -37,6 +37,8 @@ trajectory format, `bench serve` / `RemotePolicy`, the CLI), a reproduction, and
 - Trajectory files (`*.pkl`, `*.pkl.gz`) are Python pickles. Load them only from sources you trust;
   `metasim.utils.trajectory` episode files (`.npz` + JSON) are the pickle-free format and are preferred.
 - `python -m metasim bench serve` binds to `127.0.0.1` by default. Exposing it on another interface
-  is the operator's choice; the protocol carries no authentication.
+  is the operator's choice; set a bearer token for it (`--token` or `ROBOVERSE_BENCH_TOKEN`, checked on
+  every request) because the protocol has no other authentication, and the server warns when it is
+  bound beyond localhost without one.
 - Simulator engines (MuJoCo, Isaac Sim, ...) are third-party software; issues in them should go to
   their maintainers, but tell us if RoboVerse makes one reachable in a new way.

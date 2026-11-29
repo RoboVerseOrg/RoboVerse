@@ -1,0 +1,9 @@
+# The benchmark environment the evaluation container and the release numbers stand on: MuJoCo on CPU.
+# Compiled into bench-cpu.lock.txt by tools/release/lock.sh (uv pip compile); the two RoboVerse packages
+# themselves are installed from the checkout with --no-deps on top of the lock. The engine versions are the
+# `tested` ones of packages/metasim/metasim/sim/_versions.py, pinned here so a re-run in a year resolves the
+# same bytes; test_backend_versions_general.py keeps the two in step.
+-e ./packages/metasim[mujoco,dev]
+-e .[mujoco,dev]
+mujoco==3.17.0
+dm-control==1.0.45

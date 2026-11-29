@@ -1,0 +1,100 @@
+cff-version: 1.2.0
+message: "If you use RoboVerse, please cite the paper below (preferred-citation) and this software release."
+title: "RoboVerse: a unified platform, dataset and benchmark for scalable and generalizable robot learning"
+type: software
+version: 1.0.0
+date-released: 2026-11-27
+license: Apache-2.0
+repository-code: https://github.com/RoboVerseOrg/RoboVerse
+url: https://roboverse.wiki
+abstract: >-
+  RoboVerse is a simulator-agnostic robot learning platform: one task, robot and scene description runs on
+  MuJoCo, Isaac Sim and other engines; one evaluation protocol scores any policy under declared
+  information-access tiers and writes a self-describing, reproducible result file; a generated leaderboard
+  accepts only rows that can be re-run from their contents.
+authors:
+  - name: "The RoboVerse contributors"
+preferred-citation:
+  type: article
+  title: "RoboVerse: Towards a Unified Platform, Dataset and Benchmark for Scalable and Generalizable Robot Learning"
+  year: 2025
+  url: https://arxiv.org/abs/2504.18904
+  identifiers:
+    - type: other
+      value: arXiv:2504.18904
+      description: arXiv preprint
+  authors:
+    - family-names: Geng
+      given-names: Haoran
+    - family-names: Wang
+      given-names: Feishi
+    - family-names: Wei
+      given-names: Songlin
+    - family-names: Li
+      given-names: Yuyang
+    - family-names: Wang
+      given-names: Bangjun
+    - family-names: An
+      given-names: Boshi
+    - family-names: Cheng
+      given-names: Charlie Tianyue
+    - family-names: Lou
+      given-names: Haozhe
+    - family-names: Li
+      given-names: Peihao
+    - family-names: Wang
+      given-names: Yen-Jen
+    - family-names: Liang
+      given-names: Yutong
+    - family-names: Goetting
+      given-names: Dylan
+    - family-names: Xu
+      given-names: Chaoyi
+    - family-names: Chen
+      given-names: Haozhe
+    - family-names: Qian
+      given-names: Yuxi
+    - family-names: Geng
+      given-names: Yiran
+    - family-names: Mao
+      given-names: Jiageng
+    - family-names: Wan
+      given-names: Weikang
+    - family-names: Zhang
+      given-names: Mingtong
+    - family-names: Lyu
+      given-names: Jiangran
+    - family-names: Zhao
+      given-names: Siheng
+    - family-names: Zhang
+      given-names: Jiazhao
+    - family-names: Zhang
+      given-names: Jialiang
+    - family-names: Zhao
+      given-names: Chengyang
+    - family-names: Lu
+      given-names: Haoran
+    - family-names: Ding
+      given-names: Yufei
+    - family-names: Gong
+      given-names: Ran
+    - family-names: Wang
+      given-names: Yuran
+    - family-names: Kuang
+      given-names: Yuxuan
+    - family-names: Wu
+      given-names: Ruihai
+    - family-names: Jia
+      given-names: Baoxiong
+    - family-names: Sferrazza
+      given-names: Carlo
+    - family-names: Dong
+      given-names: Hao
+    - family-names: Huang
+      given-names: Siyuan
+    - family-names: Wang
+      given-names: Yue
+    - family-names: Malik
+      given-names: Jitendra
+    - family-names: Abbeel
+      given-names: Pieter

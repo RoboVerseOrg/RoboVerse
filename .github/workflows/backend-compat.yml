@@ -35,8 +35,8 @@ jobs:
             install: "superdex-physics superdex-robotics pyrender trimesh"
     name: ${{ matrix.backend }} @ latest (py${{ matrix.python }})
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python }}
       - name: Install MetaSim, then the backend at its newest release
@@ -55,7 +55,15 @@ jobs:
         env:
           MUJOCO_GL: disable
           METASIM_SKIP_VERSION_CHECK: "1"  # the point is to run on versions outside `tested`
-        run: python -m pytest -k "${{ matrix.backend }}" -q -rs -p no:cacheprovider
+        # --continue-on-collection-errors: a -k selection still collects every module, and a module that imports
+        # another backend at import time (mujoco in a renderer test) must not fail this lane
+        run: python -m pytest -k "${{ matrix.backend }}" -q -rs -p no:cacheprovider --continue-on-collection-errors
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: backend-compat-${{ matrix.backend }}
+          path: doctor.txt
+          if-no-files-found: warn
       - name: Open or update the tracking issue on failure
         if: failure()
         env:
@@ -65,5 +73,6 @@ jobs:
         run: |
           title="backend-compat: ${BACKEND} @ latest fails"
           body=$(printf 'The weekly compatibility run of the **%s** backend against its newest release failed.\n\nRun: %s/%s/actions/runs/%s\n\n```\n%s\n```\n\nNext: fix or shim in `packages/metasim/metasim/sim/%s/`, then update `spec` / `tested` in `metasim/sim/_versions.py`.' "$BACKEND" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" "$VERSIONS" "$BACKEND")
+          gh label create backend-compat --color B60205 --description "weekly newest-backend run failed" --force >/dev/null 2>&1 || true
           existing=$(gh issue list --search "\"$title\" in:title" --state open --json number --jq '.[0].number')
           if [ -n "$existing" ]; then gh issue comment "$existing" --body "$body"; else gh issue create --title "$title" --body "$body" --label backend-compat; fi

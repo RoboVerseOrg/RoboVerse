@@ -115,7 +115,7 @@ def test_bench_submit_assembles_and_checks_a_submission(suite, tmp_path, capsys)
                     terminated=ok,
                     time_out=not ok,
                     return_sum=0.0,
-                )  # fmt: skip
+                )
             ],
             provenance={"git_commit": "abc123", "git_dirty": dirty},
             notes={

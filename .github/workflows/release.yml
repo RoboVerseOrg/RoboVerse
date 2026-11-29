@@ -1,23 +1,26 @@
 name: release
 
-# Tag vX.Y.Z on main -> verify version, build, GitHub Release, PyPI (trusted publishing, when the
-# `pypi` environment exists). See RELEASING.md.
+# Tag vX.Y.Z on main -> verify the version and the CHANGELOGs, build, publish to PyPI (trusted publishing,
+# once the `pypi` environment exists and the PYPI_PUBLISH repository variable is "true"), then the GitHub
+# Release with the CHANGELOG sections as notes. The Release is cut only after PyPI succeeded (or was
+# deliberately skipped), so a Release never points at wheels that are not on the index. See RELEASING.md.
 
 on:
   push:
     tags: ["v*"]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.ver.outputs.version }}
+      prerelease: ${{ steps.ver.outputs.prerelease }}
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
       - name: Tag must equal pyproject version
@@ -30,56 +33,67 @@ jobs:
           if [[ "$pv" != "$tag" ]]; then echo "::error::tag v$tag != roboverse-py version $pv"; exit 1; fi
           if [[ "$mv" != "$tag" ]]; then echo "::error::tag v$tag != roboverse-metasim version $mv (packages are released in lockstep)"; exit 1; fi
           echo "version=$pv" >> "$GITHUB_OUTPUT"
-      - run: python -m pip install build twine
-      - run: python -m build --outdir dist packages/metasim && python -m build --outdir dist .
-      - run: python -m twine check dist/*
-      - name: Extract this version's CHANGELOG section
-        run: |
-          python - <<'PY'
-          import re, os
-          v = os.environ["VERSION"]
-          parts = []
-          for name, path in [("roboverse-py", "CHANGELOG.md"), ("roboverse-metasim", "packages/metasim/CHANGELOG.md")]:
-              text = open(path, encoding="utf-8").read()
-              m = re.search(rf"^## \[{re.escape(v)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.S | re.M)
-              parts.append(f"## {name} {v}\n\n" + (m.group(1).strip() if m else f"See {path} for {v}."))
-          body = "\n\n".join(parts)
-          open("release_notes.md", "w", encoding="utf-8").write(body + "\n")
-          PY
+          # PEP 440 pre-release segments: 1.1.0a1, 1.1.0b2, 1.1.0rc1
+          if [[ "$tag" =~ [0-9](a|b|rc)[0-9] ]]; then echo "prerelease=true" >> "$GITHUB_OUTPUT"; else echo "prerelease=false" >> "$GITHUB_OUTPUT"; fi
+      - name: CHANGELOGs have this version and an empty Unreleased section
         env:
           VERSION: ${{ steps.ver.outputs.version }}
-      - uses: actions/upload-artifact@v7
+        run: python tools/release/changelog_check.py --version "$VERSION" --require-empty-unreleased
+      - name: Lock is current
+        run: |
+          python -m pip install uv
+          tools/release/lock.sh --check
+      - run: python -m pip install build twine
+      - run: python -m build --outdir dist packages/metasim && python -m build --outdir dist .
+      - run: python -m twine check --strict dist/*
+      - name: Extract this version's CHANGELOG sections as the release notes
+        env:
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: python tools/release/changelog_check.py --version "$VERSION" --notes release_notes.md
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist
           path: |
             dist/*
             release_notes.md
 
-  github-release:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v8
-        with:
-          name: dist
-      - uses: softprops/action-gh-release@v3
-        with:
-          body_path: release_notes.md
-          prerelease: ${{ contains(github.ref_name, 'rc') || contains(github.ref_name, 'a') || contains(github.ref_name, 'b') }}
-          files: dist/*.whl dist/*.tar.gz
-
   pypi:
-    # Runs only after the `pypi` environment with a trusted publisher exists (RELEASING.md §5);
-    # without it the job fails on the OIDC exchange and the GitHub Release above still stands.
+    # Trusted publishing needs the `pypi` environment (RELEASING.md §5). The job runs only once the
+    # PYPI_PUBLISH repository variable is "true", so a tag before that set-up skips it instead of failing
+    # on the OIDC exchange; the GitHub Release below then says so.
     needs: build
+    if: ${{ vars.PYPI_PUBLISH == 'true' }}
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
       id-token: write
     steps:
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: dist
           path: dist
       - run: rm -f dist/release_notes.md
-      - uses: pypa/gh-action-pypi-publish@release/v1
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # release/v1
+
+  github-release:
+    needs: [build, pypi]
+    # after PyPI succeeded, or when PyPI was skipped on purpose; never after a PyPI failure
+    if: ${{ always() && needs.build.result == 'success' && needs.pypi.result != 'failure' && needs.pypi.result != 'cancelled' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: dist
+      - name: Note when the wheels are not on PyPI yet
+        if: ${{ needs.pypi.result == 'skipped' }}
+        run: |
+          printf '\n> PyPI publishing was skipped (the `pypi` environment is not configured yet); install from the attached wheels.\n' >> release_notes.md
+      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+        with:
+          body_path: release_notes.md
+          prerelease: ${{ needs.build.outputs.prerelease == 'true' }}
+          files: |
+            dist/*.whl
+            dist/*.tar.gz
