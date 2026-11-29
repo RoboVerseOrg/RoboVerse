@@ -335,8 +335,9 @@ def test_bench_serve_builds_the_server_from_the_policy_flags(monkeypatch, capsys
     built = {}
 
     class _Server:
-        def __init__(self, policy, *, host, port, device, metadata):
-            built.update(policy=policy.name, host=host, port=port, device=device, metadata=metadata)
+        def __init__(self, policy, *, host, port, device, metadata, token=None):
+            built.update(policy=policy.name, host=host, port=port, device=device, metadata=metadata, token=token)
+            self.token = token
             self.url = f"http://{host}:{port}"
 
         def serve_forever(self):
@@ -351,6 +352,7 @@ def test_bench_serve_builds_the_server_from_the_policy_flags(monkeypatch, capsys
         "port": 1234,
         "device": "cpu",
         "metadata": {"spec": "hold", "run": "abc"},
+        "token": None,
     }, "the server advertises the policy spec plus the operator metadata"
     assert "serving hold on http://127.0.0.1:1234" in capsys.readouterr().err
 

@@ -170,13 +170,16 @@ class LLMAgentPolicy:
 
     def __init__(
         self,
+        *,
         model: str = DEFAULT_MODEL,
         max_calls: int = 8,
+        max_tokens: int = 1024,
         camera: str | None = None,
         tcp_offset: tuple[float, float, float] = (0.0, 0.0, 0.10312),
     ) -> None:
         self.model = model
         self.max_calls = int(max_calls)
+        self.max_tokens = int(max_tokens)
         self.camera = camera
         self._tcp = tuple(float(v) for v in tcp_offset)
         self._client = None
@@ -186,6 +189,18 @@ class LLMAgentPolicy:
         self._pending_reset: dict[int, str | None] = {}
         self._usage = {"llm_calls": 0, "llm_tokens": 0, "tool_calls": 0, "llm_time_s": 0.0}
         self.transcripts: list[list[str]] = []
+        """One list of decisions per finished episode (``bench run`` writes them next to the result)."""
+
+    @property
+    def metadata(self) -> dict[str, Any]:
+        """What identifies this baseline's number: the model id and the call budget (merged into the result's policy record)."""
+        try:
+            import anthropic
+
+            sdk = getattr(anthropic, "__version__", None)
+        except ImportError:
+            sdk = None
+        return {"model": self.model, "max_calls": self.max_calls, "max_tokens": self.max_tokens, "anthropic_sdk": sdk}
 
     # ----------------------------------------------------------------------------------------- contract
 
@@ -193,10 +208,19 @@ class LLMAgentPolicy:
         """Start a fresh transcript per env; the first decision is made on the first observation."""
         self._setup(ctx)
         for env_id, inst in zip(env_ids, instances, strict=True):
-            old = self._episodes.pop(env_id, None)
-            if old is not None and old.decisions:
-                self.transcripts.append(old.decisions)
+            self._close_episode(env_id)
             self._pending_reset[env_id] = getattr(inst, "prompt", None) or ctx.instruction
+
+    def _close_episode(self, env_id: int) -> None:
+        old = self._episodes.pop(env_id, None)
+        if old is not None and old.decisions:
+            self.transcripts.append(old.decisions)
+
+    def flush_transcripts(self) -> list[list[str]]:
+        """Every transcript so far, including the episodes still open (called once the run is over)."""
+        for env_id in list(self._episodes):
+            self._close_episode(env_id)
+        return list(self.transcripts)
 
     def act(self, obs: Any, ctx: PolicyContext) -> list:
         """One step per env: run the active skill, or ask the model for the next tool when none is active."""
@@ -233,20 +257,17 @@ class LLMAgentPolicy:
         access = ctx.access or {}
         if access.get("tools", "sim_queries") == "none":
             raise ValueError(f"access tier {access.get('name')!r} allows no tools; the agent needs skills")
-        scenario = ctx.extras.get("scenario")
-        robots = list(getattr(scenario, "robots", []) or [])
-        if len(robots) != 1:
-            raise ValueError(f"LLMAgentPolicy drives one robot; the scenario has {len(robots)}")
-        self._robot = robots[0].name
-        self._arm = ArmModel(robots[0], tcp_offset=self._tcp)
-        from . import skills as _skills
+        from .skills import robot_cfg_from_context
 
-        _skills._CURRENT_ARM[self._robot] = self._arm
+        robot_cfg = robot_cfg_from_context(ctx, "LLMAgentPolicy")
+        self._robot = robot_cfg.name
+        self._arm = ArmModel(robot_cfg, tcp_offset=self._tcp)
         self._privileged = access.get("observation", "privileged") == "privileged"
+        scenario = ctx.extras.get("scenario") if isinstance(ctx.extras, dict) else None
         self._cameras = [c.name for c in (getattr(scenario, "cameras", None) or [])]
         allowed = access.get("cameras")
         if allowed is not None:
-            self._cameras = [c for c in self._cameras if c in allowed]
+            self._cameras = [c for c in self._cameras if c in allowed] if self._cameras else list(allowed)
         self._tools = (TOOLS_STATE if self._privileged else []) + TOOLS_MOTION
         self._system = SYSTEM_PROMPT.format(
             base_x=-0.615,
@@ -276,12 +297,12 @@ class LLMAgentPolicy:
             return
         if not ep.messages:
             ep.messages.append({"role": "user", "content": self._first_turn(ep, view, obs, env_id)})
-        reply = self._call(ep)
+        raw, reply = self._call(ep)
         tool_use = next((b for b in reply if b.get("type") == "tool_use"), None)
         text = " ".join(b.get("text", "") for b in reply if b.get("type") == "text").strip()
-        if tool_use is not None:  # one tool per turn: later tool_use blocks would need results we never produce
-            reply = reply[: reply.index(tool_use) + 1]
-        ep.messages.append({"role": "assistant", "content": reply})
+        # the assistant turn goes back verbatim (thinking blocks included); parallel tool use is disabled in the
+        # request, so there is at most one tool_use to answer
+        ep.messages.append({"role": "assistant", "content": raw})
         if tool_use is None:
             ep.finished = True
             ep.decisions.append(f"stop (no tool): {text[:120]}")
@@ -329,10 +350,10 @@ class LLMAgentPolicy:
         if name == "release":
             return [Gripper(arm.gripper_open, name="release")]
         if name == "lift":
-            from .skills import _offset_current
+            from .skills import offset_current
 
             gripper = float(view.q[arm.gripper_joints[0]]) if arm.gripper_joints else 0.0
-            return [MoveTo(_offset_current(0.0, 0.0, float(args["dz"])), gripper, name="lift")]
+            return [MoveTo(offset_current(0.0, 0.0, float(args["dz"]), arm), gripper, name="lift")]
         raise ValueError(f"unknown tool {name!r}")
 
     def _first_turn(self, ep: _Episode, view: EnvView, obs: Any, env_id: int) -> list[dict[str, Any]]:
@@ -385,14 +406,16 @@ class LLMAgentPolicy:
         data = base64.b64encode(buf.getvalue()).decode("ascii")
         return {"type": "image", "source": {"type": "base64", "media_type": "image/png", "data": data}}
 
-    def _call(self, ep: _Episode) -> list[dict[str, Any]]:
+    def _call(self, ep: _Episode) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+        """One model call: ``(the assistant turn verbatim, the text and tool_use blocks parsed out of it)``."""
         client = self._client_or_raise()
         started = time.perf_counter()
         response = client.messages.create(
             model=self.model,
-            max_tokens=600,
+            max_tokens=self.max_tokens,
             system=self._system,
             tools=self._tools,
+            tool_choice={"type": "auto", "disable_parallel_tool_use": True},
             messages=ep.messages,
         )
         self._usage["llm_time_s"] += time.perf_counter() - started
@@ -403,13 +426,15 @@ class LLMAgentPolicy:
             self._usage["llm_tokens"] += int(getattr(usage, "input_tokens", 0) or 0) + int(
                 getattr(usage, "output_tokens", 0) or 0
             )
-        blocks = []
+        raw, blocks = [], []
         for block in response.content:
+            dump = getattr(block, "model_dump", None)
+            raw.append(dump(exclude_none=True) if callable(dump) else dict(block))
             if block.type == "text":
                 blocks.append({"type": "text", "text": block.text})
             elif block.type == "tool_use":
                 blocks.append({"type": "tool_use", "id": block.id, "name": block.name, "input": dict(block.input)})
-        return blocks
+        return raw, blocks
 
 
 def _tool_result_message(tool_use_id: str, text: str, *, is_error: bool = False) -> dict[str, Any]:

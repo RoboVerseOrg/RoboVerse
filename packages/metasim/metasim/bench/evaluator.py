@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import inspect
 import math
+import secrets
 import time
 from collections import deque
 from collections.abc import Callable
@@ -24,7 +26,7 @@ from metasim.utils.log import warn_once
 
 from .access import AccessProfile, restrict_observation, usage_report
 from .instances import TaskInstance, demo_budget, expects_instances, instance_pool, plan_instances, pool_fingerprint
-from .policy import Policy, PolicyContext
+from .policy import Policy, PolicyContext, PolicyError
 from .prompts import DRAW_REVISION, task_prompt_bank
 from .protocol import EvalProtocol
 from .result import BenchmarkResult, EpisodeResult
@@ -144,15 +146,18 @@ def _policy_scenario(scenario, access: AccessProfile):
     return stripped
 
 
-def _policy_instance(inst: TaskInstance, access: AccessProfile) -> TaskInstance:
+def _policy_instance(inst: TaskInstance, access: AccessProfile, *, episode: int, nonce: str) -> TaskInstance:
     """``inst`` as the tier allows ``policy.reset`` to see it.
 
-    Below "privileged" the initial state and the demo actions are removed, which is what
-    :class:`~metasim.bench.remote.PolicyServer` already does for a served policy.
+    Below "privileged" the initial state and the demo actions are removed, and so is the instance's identity
+    (pool index, seed, state hash): the pool is the task's public demo file, so an index would let a policy look
+    the initial state up offline. The policy gets an opaque per-run handle instead (``index``), different on every
+    run, so nothing can be memorised against it either.
     """
     if not access.restricts_observation:
         return inst
-    return dataclasses.replace(inst, state=None, actions=None)
+    handle = int.from_bytes(hashlib.blake2b(f"{nonce}:{episode}".encode(), digest_size=4).digest(), "big")
+    return dataclasses.replace(inst, index=handle, seed=0, state=None, actions=None, state_hash="")
 
 
 def _reset_kwargs(env) -> set[str]:
@@ -286,6 +291,7 @@ def evaluate(
     task_name: str | None = None,
     on_observation: Callable[[Any, dict[int, int]], None] | None = None,
     allow_default_instances: bool = False,
+    max_policy_errors: int = 3,
 ) -> BenchmarkResult:
     """Score ``policy`` on ``env`` under ``protocol``.
 
@@ -305,6 +311,10 @@ def evaluate(
         allow_default_instances: A task that names a demo file whose instances cannot be loaded is refused
             (a run on default resets would pool with runs on the real instances); ``bench record``, which exists
             to create that file, passes ``True`` and evaluates from the task's own initial states.
+        max_policy_errors: A :class:`~metasim.bench.PolicyError` from ``policy.act`` (a served policy's time-out
+            or 5xx, an adapter's crash) ends every episode in flight as a time-out with ``policy_error`` set and
+            the run goes on; after this many consecutive failures the error propagates and no result is written.
+            A failure in ``policy.reset`` always propagates.
 
     Seeding: a handler's ``set_seed`` is one RNG for the whole batch, so the episodes started by one
     reset call share a seed, the lowest planned seed among them (``protocol.seed + episode``); with
@@ -376,6 +386,38 @@ def evaluate(
     running: dict[int, _Running] = {}
     results: list[EpisodeResult] = []
     non_finite_total = [0]
+    nonce = secrets.token_hex(8)  # per-run salt of the opaque instance handles a restricted policy sees
+    consecutive_errors = 0
+    policy_errors = 0
+
+    def finish(env_id: int, run: _Running, *, terminated: bool, time_out: bool, over_time: bool, error: str | None):
+        """Close the episode in ``env_id`` with the protocol's verdict over the steps it took."""
+        first_hit = next((i + 1 for i, f in enumerate(run.flags) if f), None)
+        episode = EpisodeResult(
+            index=run.episode,
+            env_id=env_id,
+            instance_index=run.instance.index,
+            instance_id=run.instance.instance_id,
+            seed=run.seed,
+            success=protocol.episode_success(run.flags),
+            steps=run.steps,
+            terminated=terminated,
+            time_out=time_out,
+            return_sum=None if run.non_finite else run.return_sum,
+            first_success_step=first_hit,
+            prompt=run.instance.prompt,
+            prompt_variant=run.instance.prompt_variant,
+            wall_time_s=time.perf_counter() - run.started_at,
+            over_budget=over_time or None,
+            policy_time_s=run.policy_time_s,
+            policy_error=error,
+        )
+        non_finite_total[0] += run.non_finite
+        results.append(episode)
+        if on_episode is not None:
+            on_episode(episode)
+        del running[env_id]
+
     slot_state: list[Any] = [None] * num_envs  # the explicit state each slot last started from, for full batches
 
     def start(env_ids: list[int], obs_before):
@@ -398,7 +440,8 @@ def evaluate(
         started_ids = [env_id for env_id, _, _ in started]
         if started_ids:
             t0 = time.perf_counter()
-            policy.reset(started_ids, [_policy_instance(inst, access) for _, _, inst in started], ctx)
+            visible = [_policy_instance(inst, access, episode=episode, nonce=nonce) for _, episode, inst in started]
+            policy.reset(started_ids, visible, ctx)
             spent = time.perf_counter() - t0
             for env_id in started_ids:
                 running[env_id].policy_time_s += spent
@@ -434,7 +477,31 @@ def evaluate(
 
     while running:
         t0 = time.perf_counter()
-        actions = policy.act(restrict_observation(obs, access), ctx)
+        try:
+            actions = policy.act(restrict_observation(obs, access), ctx)
+        except PolicyError as err:
+            # the policy, not the harness, failed: every episode it was acting for ends here as a time-out,
+            # scored over the steps it took, and the run goes on until the failures look systematic
+            spent = time.perf_counter() - t0
+            consecutive_errors += 1
+            policy_errors += 1
+            message = f"{type(err).__name__}: {err}"
+            log.warning(f"bench: policy failed ({message}); {len(running)} episode(s) end as time-outs")
+            failed = list(running)
+            for env_id in failed:
+                running[env_id].policy_time_s += spent
+                finish(env_id, running[env_id], terminated=False, time_out=True, over_time=False, error=message)
+            if consecutive_errors > max_policy_errors:
+                raise PolicyError(
+                    f"{consecutive_errors} consecutive policy failures (max_policy_errors={max_policy_errors}); "
+                    f"last: {message}"
+                ) from err
+            if not queue and not running:
+                break
+            obs = start(failed, obs)
+            observed(obs, failed)
+            continue
+        consecutive_errors = 0
         spent = time.perf_counter() - t0
         for run in running.values():
             run.policy_time_s += spent
@@ -452,34 +519,17 @@ def evaluate(
             else:
                 run.non_finite += 1
             run.flags.append(succ[env_id])
-            elapsed = time.perf_counter() - run.started_at
             over_time = access.wall_time_s is not None and run.policy_time_s > access.wall_time_s
             capped = (cap is not None and run.steps >= cap) or over_time
             if term[env_id] or tout[env_id] or capped:
-                first_hit = next((i + 1 for i, f in enumerate(run.flags) if f), None)
-                episode = EpisodeResult(
-                    index=run.episode,
-                    env_id=env_id,
-                    instance_index=run.instance.index,
-                    instance_id=run.instance.instance_id,
-                    seed=run.seed,
-                    success=protocol.episode_success(run.flags),
-                    steps=run.steps,
+                finish(
+                    env_id,
+                    run,
                     terminated=term[env_id],
                     time_out=tout[env_id] or (capped and not term[env_id]),
-                    return_sum=None if run.non_finite else run.return_sum,
-                    first_success_step=first_hit,
-                    prompt=run.instance.prompt,
-                    prompt_variant=run.instance.prompt_variant,
-                    wall_time_s=elapsed,
-                    over_budget=over_time or None,
-                    policy_time_s=run.policy_time_s,
+                    over_time=over_time,
+                    error=None,
                 )
-                non_finite_total[0] += run.non_finite
-                results.append(episode)
-                if on_episode is not None:
-                    on_episode(episode)
-                del running[env_id]
                 finished.append(env_id)
 
         if finished:
@@ -495,10 +545,14 @@ def evaluate(
         policy_record["family"] = (
             family  # method family (vla / il / rl / agent / scripted / baseline) for cross-method reports
         )
+    described = getattr(policy, "metadata", None)  # what the policy says identifies it (model id, weights revision)
+    if isinstance(described, dict):
+        policy_record.update({str(k): v for k, v in described.items() if k not in ("name", "kind", "family")})
     policy_record.update(policy_info or {})
     usage = _policy_usage(policy)
     if usage:
         policy_record["usage"] = usage
+        policy_record["usage_source"] = "self-reported"  # the harness cannot see inside the policy; it records
     budget = usage_report(usage, access, len(results))
     provenance = _provenance(env, protocol.seed)
     scenario = env.scenario
@@ -524,9 +578,10 @@ def evaluate(
             "seeding": "per-episode" if num_envs == 1 else "per-batch",
             "access": access.name,
             # which of the tier's guarantees the harness enforced itself, and which only the policy can honour
-            "access_enforced": ["observation", "cameras", "proprioception", "wall_time_s"],
+            "access_enforced": ["observation", "cameras", "proprioception", "instance_identity", "wall_time_s"],
             "access_declared": ["tools", "memory", "llm_calls", "llm_tokens", "tool_calls"],
             **({"non_finite_rewards": non_finite_total[0]} if non_finite_total[0] else {}),
+            **({"policy_errors": policy_errors} if policy_errors else {}),
             **({"budget": budget} if budget else {}),
             **({"prompt_draw_revision": DRAW_REVISION} if protocol.prompt_split != "canonical" else {}),
         },

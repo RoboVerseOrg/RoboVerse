@@ -169,19 +169,31 @@ def _make_policy(args: argparse.Namespace):
                 f"--policy-url scores the served policy; {', '.join(ignored)} would be ignored. Give the checkpoint to "
                 "`bench serve` and pin it here with --require-metadata checkpoint=<path>."
             )
-        policy = RemotePolicy(
-            args.policy_url,
-            required_metadata=_parse_kv(args.require_metadata),
-            obs_keys=args.obs_key or None,
-        )
+        try:
+            policy = RemotePolicy(
+                args.policy_url,
+                required_metadata=_parse_kv(args.require_metadata),
+                obs_keys=args.obs_key or None,
+                timeout=getattr(args, "policy_timeout", 180.0),
+                retries=getattr(args, "policy_retries", 3),
+                token=getattr(args, "policy_token", None),
+            )
+        except (ValueError, ConnectionError, RuntimeError) as err:
+            raise SystemExit(f"cannot use the policy server at {args.policy_url}: {err}") from err
         return policy, {"spec": "remote", "url": args.policy_url, "server": policy.metadata}
     policy_kwargs = _parse_kv(args.policy_arg)
     if args.checkpoint and ":" in args.policy:
         policy_kwargs.setdefault("checkpoint", args.checkpoint)  # a user policy takes it; the baselines have none
-    policy = load_policy(args.policy, **policy_kwargs)
+    try:
+        policy = load_policy(args.policy, **policy_kwargs)
+    except (ValueError, TypeError, ImportError, AttributeError) as err:
+        raise SystemExit(f"cannot build policy {args.policy!r}: {err}") from err
     policy_info = {"spec": args.policy, "args": policy_kwargs}
     if args.checkpoint:
-        policy_info.update({"checkpoint": args.checkpoint, "checkpoint_sha256": checkpoint_sha256(args.checkpoint)})
+        try:
+            policy_info.update({"checkpoint": args.checkpoint, "checkpoint_sha256": checkpoint_sha256(args.checkpoint)})
+        except FileNotFoundError as err:
+            raise SystemExit(f"--checkpoint: {err}") from err
     return policy, policy_info
 
 
@@ -218,7 +230,7 @@ def _bench_run(args: argparse.Namespace) -> int:
     import re
     import time
 
-    from metasim.bench import EvalProtocol, evaluate, get_access_profile
+    from metasim.bench import EvalProtocol, PolicyError, evaluate, get_access_profile
 
     try:
         protocol = EvalProtocol(
@@ -279,22 +291,29 @@ def _bench_run(args: argparse.Namespace) -> int:
                 recorder.on_episode(ep)
 
         try:
-            result = evaluate(
-                env,
-                policy,
-                protocol,
-                policy_info=policy_info,
-                on_episode=on_episode,
-                task_name=args.task,
-                on_observation=recorder.on_observation if recorder is not None else None,
-            )
+            try:
+                result = evaluate(
+                    env,
+                    policy,
+                    protocol,
+                    policy_info=policy_info,
+                    on_episode=on_episode,
+                    task_name=args.task,
+                    on_observation=recorder.on_observation if recorder is not None else None,
+                    max_policy_errors=getattr(args, "max_policy_errors", 3),
+                )
+            except (ValueError, PolicyError) as err:
+                raise SystemExit(f"bench run {args.task}: {err} (episodes so far: {partial})") from err
             result.notes["command"] = _command_line()
             if getattr(args, "camera", None):
                 result.notes["cameras"] = list(args.camera)
             if recorder is not None:
                 result.notes["videos"] = recorder.summary()
             if getattr(args, "demos", None):
-                result.notes["demos"] = args.demos  # scored from these instances, not the task's own
+                result.notes["demos"] = _demos_note(args.demos)  # scored from these instances, not the task's own
+            transcripts = _write_transcripts(policy, out)
+            if transcripts:
+                result.notes["transcripts"] = transcripts
             # saved before close(): a backend whose shutdown ends the process (Isaac Sim's fast shutdown) must
             # not take the result with it
             path = result.save(out)
@@ -306,6 +325,39 @@ def _bench_run(args: argparse.Namespace) -> int:
         f"mean {result.summary['mean_steps']:.1f} steps -> {path}"
     )
     return 0
+
+
+def _demos_note(demos: str) -> dict:
+    """``notes["demos"]`` for a ``--demos`` override: the path with the file's sha256 and size, so the run is reproducible."""
+    import hashlib
+    from pathlib import Path
+
+    path = Path(demos)
+    files = sorted(f for f in path.rglob("*") if f.is_file()) if path.is_dir() else [path]
+    digest = hashlib.sha256()
+    size = 0
+    for f in files:
+        if not f.is_file():
+            continue
+        digest.update(f.name.encode())
+        with open(f, "rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+                size += len(chunk)
+    return {"path": str(demos), "sha256": digest.hexdigest(), "bytes": size, "files": len(files)}
+
+
+def _write_transcripts(policy, out: str) -> str | None:
+    """Write an agent policy's decision transcripts next to the result (``<out>.transcripts.jsonl``); None when it has none."""
+    flush = getattr(policy, "flush_transcripts", None)
+    rows = flush() if callable(flush) else getattr(policy, "transcripts", None)
+    if not rows:
+        return None
+    path = f"{os.path.splitext(out)[0]}.transcripts.jsonl"
+    with open(path, "w") as stream:
+        for episode, decisions in enumerate(rows):
+            stream.write(json.dumps({"episode": episode, "decisions": list(decisions)}) + "\n")
+    return path
 
 
 def _apply_demos_override(env, demos: str | None) -> None:
@@ -419,7 +471,15 @@ def _bench_serve(args: argparse.Namespace) -> int:
     policy, policy_info = _make_policy(argparse.Namespace(**{**vars(args), "policy_url": None}))
     metadata = {k: v for k, v in policy_info.items() if k in ("spec", "checkpoint", "checkpoint_sha256")}
     metadata.update(_parse_kv(args.metadata))
-    server = PolicyServer(policy, host=args.host, port=args.port, device=args.device or "cpu", metadata=metadata)
+    server = PolicyServer(
+        policy, host=args.host, port=args.port, device=args.device or "cpu", metadata=metadata, token=args.token
+    )
+    if args.host not in ("127.0.0.1", "localhost", "::1") and not server.token:
+        print(
+            f"warning: serving on {args.host} without a token; anyone who can reach the port can drive the policy "
+            "(pass --token or set ROBOVERSE_BENCH_TOKEN)",
+            file=sys.stderr,
+        )
     print(f"serving {policy.name} on {server.url}", file=sys.stderr, flush=True)
     try:
         server.serve_forever()
@@ -533,6 +593,10 @@ def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, ou
             cmd += ["--require-metadata", kv]
         for key in args.obs_key or ():
             cmd += ["--obs-key", key]
+        cmd += ["--policy-timeout", str(getattr(args, "policy_timeout", 180.0))]
+        cmd += ["--policy-retries", str(getattr(args, "policy_retries", 3))]
+        if getattr(args, "policy_token", None):
+            cmd += ["--policy-token", args.policy_token]
     else:
         cmd += ["--policy", args.policy]
         for kv in args.policy_arg or ():
@@ -541,6 +605,7 @@ def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, ou
             cmd += ["--checkpoint", args.checkpoint]
     if args.device:
         cmd += ["--device", args.device]
+    cmd += ["--max-policy-errors", str(getattr(args, "max_policy_errors", 3))]
     log_dir = os.path.join(os.path.dirname(out_path), "logs")
     os.makedirs(log_dir, exist_ok=True)
     log_path = os.path.join(log_dir, f"{entry.task}.log")
@@ -626,6 +691,7 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                         on_episode=on_episode,
                         task_name=entry.task,
                         on_observation=recorder.on_observation if recorder is not None else None,
+                        max_policy_errors=getattr(args, "max_policy_errors", 3),
                     )
                     result.notes["suite"] = {"name": suite.name, "split": split}
                     result.notes["command"] = _command_line()
@@ -634,9 +700,11 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                     if recorder is not None:
                         result.notes["videos"] = recorder.summary()
                     robots = "+".join(result.robots) or "norobot"
-                    result.save(
-                        os.path.join(out_dir, f"{split}__{entry.task}__{robots}__{policy.name}.json")
-                    )  # before close()
+                    out_path = os.path.join(out_dir, f"{split}__{entry.task}__{robots}__{policy.name}.json")
+                    transcripts = _write_transcripts(policy, out_path)
+                    if transcripts:
+                        result.notes["transcripts"] = transcripts
+                    result.save(out_path)  # before close()
                 finally:
                     env.close()
         except Exception as err:  # one broken task is reported as missing, the others still run
@@ -877,7 +945,7 @@ def _health_task(name: str, args: argparse.Namespace) -> dict:
                     robots = "+".join(result.robots) or "norobot"
                     result.notes["command"] = _command_line()
                     if getattr(args, "demos", None):
-                        result.notes["demos"] = args.demos
+                        result.notes["demos"] = _demos_note(args.demos)
                     if recorder is not None:
                         result.notes["videos"] = recorder.summary()
                         row["videos"] = len(recorder.paths)
@@ -1130,6 +1198,30 @@ def _add_remote_args(parser) -> None:
         help="the server must report this metadata value, e.g. a checkpoint id (repeatable)",
     )
     parser.add_argument("--obs-key", action="append", help="observation path prefix to send (repeatable; default all)")
+    parser.add_argument(
+        "--policy-timeout",
+        type=float,
+        default=180.0,
+        metavar="S",
+        help="seconds per request to the server (default 180)",
+    )
+    parser.add_argument(
+        "--policy-retries",
+        type=int,
+        default=3,
+        help="connection retries before the server counts as unreachable (default 3)",
+    )
+    parser.add_argument(
+        "--policy-token", help="bearer token the server requires (default: $ROBOVERSE_BENCH_TOKEN when set)"
+    )
+    parser.add_argument(
+        "--max-policy-errors",
+        type=int,
+        default=3,
+        metavar="N",
+        help="a policy failure (time-out, 5xx, crash) ends the episodes in flight as time-outs and the run goes on; "
+        "after N consecutive failures the run aborts (default 3)",
+    )
 
 
 def _add_bench(sub) -> None:
@@ -1215,6 +1307,9 @@ def _add_bench(sub) -> None:
     sv.add_argument("--port", type=int, default=8000)
     sv.add_argument("--device", help="torch device the policy runs on (default cpu)")
     sv.add_argument("--metadata", action="append", metavar="KEY=VALUE", help="extra metadata field (repeatable)")
+    sv.add_argument(
+        "--token", help="require `Authorization: Bearer <token>` on every request (default: $ROBOVERSE_BENCH_TOKEN)"
+    )
     sv.set_defaults(func=_bench_serve)
     cf = bs.add_parser(
         "conformance",

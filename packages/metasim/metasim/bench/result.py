@@ -284,8 +284,10 @@ def validate_result(data: dict[str, Any], *, require_provenance: bool = False) -
             _typed(f"episodes[{i}].{key}", value, _EPISODE_TYPES[key])
         if episode["index"] != i:
             raise ValueError(f"episodes[{i}].index is {episode['index']}; episodes are stored in order 0 .. n-1")
-        if episode["steps"] < 1:
+        if episode["steps"] < 1 and not episode.get("policy_error"):
             raise ValueError(f"episodes[{i}].steps is {episode['steps']}; a scored episode took at least one step")
+        if episode["steps"] < 0:
+            raise ValueError(f"episodes[{i}].steps is {episode['steps']}")
         if episode.get("first_success_step") is not None and not 1 <= episode["first_success_step"] <= episode["steps"]:
             raise ValueError(f"episodes[{i}].first_success_step is outside 1 .. steps")
         rows.append(EpisodeResult(**episode))

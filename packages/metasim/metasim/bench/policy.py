@@ -120,6 +120,15 @@ class RandomPolicy:
         return (low + u * (high - low)).to(ctx.device)
 
 
+class PolicyError(RuntimeError):
+    """A policy failed to produce an action: a served policy's time-out, 5xx or malformed reply, an adapter's crash.
+
+    The evaluator ends the episodes in flight as time-outs with ``EpisodeResult.policy_error`` set and goes on
+    (an unstable policy loses the episode, it does not lose the run), until ``max_policy_errors`` consecutive
+    failures. An adapter raises it for failures that are the policy's, not the harness's.
+    """
+
+
 class ReplayPolicy:
     """Replays the demo actions recorded for each instance; holds the last action once they run out.
 

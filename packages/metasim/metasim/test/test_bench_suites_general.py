@@ -30,6 +30,7 @@ from metasim.bench import (
     suite_report,
     suite_table,
     task_prompt_bank,
+    validate_result,
 )
 from metasim.bench import suite as suite_mod
 from metasim.bench.remote import actions_to_array, flatten_observation, unflatten_observation
@@ -374,10 +375,61 @@ def test_remote_handshake_and_server_errors(served):
 
     broken = served(Broken())
     env = _DictObsEnv(num_envs=1, schedule=[(None, 3, False)], pool_size=1)
-    with pytest.raises(RuntimeError, match="model exploded"):
-        evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=1))
+    # a server failure is the policy's loss, not the run's: the episode ends as a time-out that names the error
+    result = evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=2))
+    assert [e.policy_error for e in result.episodes] == [
+        "PolicyError: policy server POST "
+        + broken.url
+        + "/act answered 500: "
+        + '{"error": "RuntimeError: model exploded"}'
+    ] * 2
+    assert all(e.time_out and not e.success and e.steps == 0 for e in result.episodes)
+    assert result.notes["policy_errors"] == 2
+    validate_result(result.to_dict())
+    # ... until the failures look systematic
+    from metasim.bench import PolicyError
+
+    with pytest.raises(PolicyError, match="3 consecutive policy failures"):
+        evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=5), max_policy_errors=2)
     with pytest.raises(ConnectionError):
         RemotePolicy("http://127.0.0.1:9", retries=0, timeout=2)
+
+
+def test_served_policy_reports_usage_on_the_wire_and_requires_its_token():
+    """`/act` carries the usage counters as deltas; a server with a token answers 401 without it."""
+    import urllib.error
+
+    from metasim.bench import PolicyServer
+
+    class Counting(HoldPolicy):
+        def __init__(self):
+            self.calls = 0
+
+        def act(self, obs, ctx):
+            self.calls += 1
+            return super().act(obs, ctx)
+
+        def usage(self):
+            return {"llm_calls": self.calls, "llm_tokens": 10 * self.calls, "ignored": 5}
+
+    server = PolicyServer(Counting(), port=0, token="s3cret")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert server.metadata["features"] == ["usage", "auth"]
+        with pytest.raises(RuntimeError, match="401"):
+            RemotePolicy(server.url, retries=0, token=None)
+        env = _DictObsEnv(num_envs=1, schedule=[(None, 3, False)], pool_size=1)
+        policy = RemotePolicy(server.url, token="s3cret")
+        result = evaluate(env, policy, EvalProtocol(episodes=2), task_name="t")
+        assert policy.usage() == {"llm_calls": 6, "llm_tokens": 60}, "deltas summed over the run; unknown keys dropped"
+        assert result.policy["usage"] == {"llm_calls": 6, "llm_tokens": 60}
+        assert result.policy["usage_source"] == "self-reported"
+        with pytest.raises(urllib.error.HTTPError, match="401"):
+            urllib.request.urlopen(server.url + "/metadata", timeout=5)
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
 
 
 def test_observation_codec_roundtrip_and_key_filter():
@@ -587,8 +639,8 @@ def test_remote_names_the_server_when_a_200_answer_is_not_an_action_array(served
     env = _DictObsEnv(num_envs=1, schedule=[(1, 2, False)], pool_size=1)
     for reply in ({"error": "boom"}, [1, 2, 3], {"actions": "nope"}):
         monkeypatch.setattr(policy, "_request", lambda *a, _r=reply, **k: _r)
-        with pytest.raises(ValueError, match="policy server"):
-            evaluate(env, policy, EvalProtocol(episodes=1), task_name="t")
+        result = evaluate(env, policy, EvalProtocol(episodes=1), task_name="t")
+        assert "policy server" in result.episodes[0].policy_error and result.episodes[0].time_out
 
     class _Raw:
         def read(self):
@@ -602,7 +654,7 @@ def test_remote_names_the_server_when_a_200_answer_is_not_an_action_array(served
 
     monkeypatch.undo()
     monkeypatch.setattr(policy._opener, "open", lambda *a, **k: _Raw())
-    with pytest.raises(ValueError, match="non-JSON"):
+    with pytest.raises(RuntimeError, match="non-JSON"):
         policy._request("GET", "/metadata")
 
 
@@ -823,7 +875,9 @@ def test_cli_suite_run_writes_one_result_per_task_and_reports_a_broken_one(monke
             raise RuntimeError("asset missing for c")
         return _Env(task)
 
-    def fake_evaluate(env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None):
+    def fake_evaluate(
+        env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None, **_kw
+    ):
         return _result(task_name, 2, protocol.episodes, policy=policy.name, protocol=protocol)
 
     monkeypatch.setattr(bench, "get_suite", lambda name: SUITE)
