@@ -135,7 +135,22 @@ class ReplayPolicy:
         self._step: dict[int, int] = {}
 
     def reset(self, env_ids: list[int], instances: list[TaskInstance], ctx: PolicyContext) -> None:
-        """Load the demo actions of the instances starting in ``env_ids``."""
+        """Load the demo actions of the instances starting in ``env_ids``.
+
+        Instances without actions are refused rather than played as a hold: under a restricted access tier the
+        harness withholds the demo actions, and a task without recorded demos has nothing to replay; either way a
+        silent 0 % would read as a task ceiling.
+        """
+        if instances and all(not inst.actions for inst in instances):
+            if ctx.access is not None:
+                raise ValueError(
+                    f"replay needs the demo actions, which the access tier {ctx.access.get('name')!r} withholds; "
+                    "evaluate the replay ceiling under 'privileged'"
+                )
+            raise ValueError(
+                f"{ctx.task} ships no demo actions for instance(s) {[inst.index for inst in instances]}; replay has "
+                "nothing to play (record demos with `bench record`, or score the `hold` baseline instead)"
+            )
         for env_id, inst in zip(env_ids, instances, strict=True):
             self._actions[env_id] = list(inst.actions) if inst.actions else []
             self._step[env_id] = 0
@@ -199,12 +214,16 @@ def load_policy(spec: str, **kwargs: Any) -> Policy:
 
 
 def checkpoint_sha256(path: str | Path | None) -> str | None:
-    """Hash of a checkpoint file, so a result says exactly which weights produced it."""
+    """Hash of a checkpoint file, so a result says exactly which weights produced it.
+
+    ``None`` only for ``None``: a path that is not a file is an error, because a result that names a checkpoint
+    nobody can hash is not reproducible.
+    """
     if path is None:
         return None
     p = Path(path)
     if not p.is_file():
-        return None
+        raise FileNotFoundError(f"checkpoint {p} is not a file; the result must hash the weights it scores")
     h = hashlib.sha256()
     with open(p, "rb") as f:
         for chunk in iter(lambda: f.read(1 << 20), b""):

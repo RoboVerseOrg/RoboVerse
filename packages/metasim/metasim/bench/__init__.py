@@ -13,7 +13,15 @@ from __future__ import annotations
 
 from .access import ACCESS_PROFILES, AccessProfile, get_access_profile, restrict_observation
 from .evaluator import build_context, evaluate
-from .instances import TaskInstance, demo_budget, hash_state, instance_pool, plan_instances, validate_instances
+from .instances import (
+    TaskInstance,
+    demo_budget,
+    hash_state,
+    instance_pool,
+    plan_instances,
+    pool_fingerprint,
+    validate_instances,
+)
 from .policy import (
     BUILTIN_POLICIES,
     HoldPolicy,
@@ -25,7 +33,7 @@ from .policy import (
     load_policy,
 )
 from .prompts import PromptBank, PromptDraw, task_prompt_bank
-from .protocol import PROMPT_SPLITS, SUCCESS_RULES, EvalProtocol
+from .protocol import PROMPT_SPLITS, PROTOCOL_REVISION, SUCCESS_RULES, EvalProtocol
 from .record import RecordingPolicy, flatten_initial_state, record_demos
 from .remote import ConformanceReport, PolicyServer, RemotePolicy, conformance
 from .result import (
@@ -33,18 +41,32 @@ from .result import (
     SCHEMA_VERSION,
     BenchmarkResult,
     EpisodeResult,
+    escape_cell,
     matrix,
+    policy_identity,
+    result_key,
     summarize,
+    summarize_episodes,
     validate_result,
     wilson_interval,
 )
-from .suite import BenchmarkSuite, SuiteTask, get_suite, list_suites, register_suite, suite_report, suite_table
+from .suite import (
+    BenchmarkSuite,
+    SuiteTask,
+    get_suite,
+    list_suites,
+    register_suite,
+    submission_problems,
+    suite_report,
+    suite_table,
+)
 from .video import EpisodeVideoRecorder
 
 __all__ = [
     "ACCESS_PROFILES",
     "BUILTIN_POLICIES",
     "PROMPT_SPLITS",
+    "PROTOCOL_REVISION",
     "SCHEMA",
     "SCHEMA_VERSION",
     "SUCCESS_RULES",
@@ -71,6 +93,7 @@ __all__ = [
     "checkpoint_sha256",
     "conformance",
     "demo_budget",
+    "escape_cell",
     "evaluate",
     "flatten_initial_state",
     "get_access_profile",
@@ -81,12 +104,17 @@ __all__ = [
     "load_policy",
     "matrix",
     "plan_instances",
+    "policy_identity",
+    "pool_fingerprint",
     "record_demos",
     "register_suite",
     "restrict_observation",
+    "result_key",
+    "submission_problems",
     "suite_report",
     "suite_table",
     "summarize",
+    "summarize_episodes",
     "task_prompt_bank",
     "validate_instances",
     "validate_result",

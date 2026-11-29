@@ -91,8 +91,14 @@ def test_plan_instances_cycles_pool_and_seeds_per_episode():
     plan = plan_instances(pool, EvalProtocol(episodes=5, seed=10))
     assert [p.index for p in plan] == [0, 1, 0, 1, 0]
     assert [p.seed for p in plan] == [10, 11, 12, 13, 14]
-    # the round-robin starts at the seed: another seed covers the pool from another instance
-    assert [p.index for p in plan_instances(pool, EvalProtocol(episodes=3, seed=11))] == [1, 0, 1]
+    # the draw does not depend on the seed: no seed can start the cycle on the easy instances
+    assert [p.index for p in plan_instances(pool, EvalProtocol(episodes=3, seed=11))] == [0, 1, 0]
+    assert [p.seed for p in plan_instances(pool, EvalProtocol(episodes=3, seed=11))] == [11, 12, 13]
+    # a protocol read back from a result of an older revision can be compared but not run
+    old = EvalProtocol.from_dict({"success_rule": "first", "episodes": 2})
+    assert old.revision == 1
+    with pytest.raises(ValueError, match="revision 1 cannot be run"):
+        plan_instances(pool, old)
     assert plan[0].instance_id.startswith("0:10:") and plan[2].instance_id.startswith("0:12:")
     explicit = plan_instances(pool, EvalProtocol(instances=(1, 1)))
     assert [p.index for p in explicit] == [1, 1]
@@ -993,8 +999,8 @@ def test_suite_task_isolated_runs_bench_run_with_the_entry_protocol(monkeypatch,
         out = cmd[cmd.index("--out") + 1]
         if "broken" not in cmd:
             BenchmarkResult(
-                task="t", simulator="isaacsim", robots=["franka"], num_envs=1, protocol=EvalProtocol().to_dict(),
-                policy={"name": "hold"}, episodes=[_episode(0, True)],
+                task="t", simulator="isaacsim", robots=["franka"], num_envs=1,
+                protocol=EvalProtocol(episodes=1).to_dict(), policy={"name": "hold"}, episodes=[_episode(0, True)],
             ).save(out)  # fmt: skip
         return SimpleNamespace(returncode=0 if "broken" not in cmd else 1)
 
@@ -1151,3 +1157,219 @@ def test_validate_instances_tolerates_float32_round_off_at_a_limit():
     assert JOINT_LIMIT_TOL == 1e-4
     assert validate_instances(env, [inst(0.0402)]) and validate_instances(env, [inst(-0.034)])
     assert "j1=3.000 outside [-2.000, 2.000]" in validate_instances(env, [inst(0.0, 3.0)])[0]
+
+
+# ----------------------------------------------------------------------------------------------
+# trust layer: a result file is checked against itself, pooled only with its equals, budgeted on policy time
+# ----------------------------------------------------------------------------------------------
+def _valid_result_dict(**overrides) -> dict:
+    result = BenchmarkResult(
+        task="t",
+        simulator="fake",
+        robots=["bot"],
+        num_envs=1,
+        protocol=EvalProtocol(episodes=2, seed=3).to_dict(),
+        policy={"name": "hold"},
+        episodes=[_episode(0, True), _episode(1, False)],
+        provenance={"git_commit": "abc", "git_dirty": False},
+        notes={"success_defined": True},
+    )
+    data = json.loads(json.dumps(result.to_dict()))
+    data.update(overrides)
+    return data
+
+
+@pytest.mark.parametrize(
+    ("mutate", "message"),
+    [
+        (lambda d: d["summary"].update(success_rate=1.0, successes=2), "summary.successes"),
+        (lambda d: d["episodes"].pop(), "planned 2"),
+        (lambda d: d["episodes"][1].update(index=0), "index is 0"),
+        (lambda d: d["episodes"][0].update(success="yes"), "episodes[0].success is str"),
+        (lambda d: d["episodes"][0].update(steps=0), "at least one step"),
+        (lambda d: d["episodes"][0].update(return_sum=float("nan")), "finite"),
+        (lambda d: d["episodes"][0].update(first_success_step=99), "outside 1 .. steps"),
+        (lambda d: d["protocol"].update(bogus=1), "protocol does not parse"),
+        (lambda d: d["protocol"]["access"].update(observation="lidar"), "protocol does not parse"),
+        (lambda d: d["protocol"].update(revision=99), "revision 99 is unknown"),
+        (lambda d: d["policy"].update(checkpoint="w.pt"), "sha256"),
+        (lambda d: d["policy"].update(name="x | <img src=x>"), "policy must be an object"),
+        (lambda d: d.update(task="pick cube"), "not a registry name"),
+        (lambda d: d.update(num_envs=0), "num_envs is 0"),
+        (lambda d: d.update(provenance={"error": "boom"}), "not reproducible"),
+    ],
+)
+def test_validate_result_checks_the_file_against_itself(mutate, message):
+    data = _valid_result_dict()
+    validate_result(data)
+    mutate(data)
+    with pytest.raises(ValueError, match=__import__("re").escape(message)):
+        validate_result(data)
+
+
+def test_validate_result_requires_provenance_only_as_a_submission_gate():
+    data = _valid_result_dict(provenance={})
+    validate_result(data)
+    with pytest.raises(ValueError, match="provenance is empty"):
+        validate_result(data, require_provenance=True)
+    explicit = _valid_result_dict(protocol=EvalProtocol(instances=(1, 0), seed=3).to_dict())
+    with pytest.raises(ValueError, match="names instances \\[1, 0\\] but the episodes ran \\[0, 1\\]"):
+        validate_result(explicit)
+
+
+def test_a_revision_one_result_still_loads_and_keys_apart(tmp_path):
+    """A file written before protocols carried a revision reads as revision 1 and never pools with revision 2."""
+    old = _valid_result_dict()
+    old["protocol"].pop("revision")
+    for episode in old["episodes"]:
+        episode.pop("policy_time_s", None)
+    path = tmp_path / "old.json"
+    path.write_text(json.dumps(old))
+    loaded = BenchmarkResult.load(path)
+    assert "revision" not in loaded.protocol and EvalProtocol.from_dict(loaded.protocol).revision == 1
+    from metasim.bench import result_key
+
+    assert result_key(loaded) != result_key(BenchmarkResult.from_dict(_valid_result_dict()))
+
+
+def test_protocol_refuses_hold_steps_outside_the_held_rule():
+    with pytest.raises(ValueError, match="only applies to success_rule='held'"):
+        EvalProtocol(success_rule="first", hold_steps=3)
+    assert EvalProtocol(success_rule="held", hold_steps=3).hold_steps == 3
+
+
+def test_save_refuses_a_nan_and_evaluate_reports_non_finite_rewards(tmp_path):
+    bad = BenchmarkResult.from_dict(_valid_result_dict())
+    bad.episodes[0].return_sum = float("nan")
+    with pytest.raises(ValueError):
+        bad.save(tmp_path / "nan.json")
+
+    class _NanRewardEnv(_ScriptedEnv):
+        def step(self, actions):
+            obs, reward, terminated, time_out, info = super().step(actions)
+            return obs, torch.full_like(reward, float("nan")), terminated, time_out, info
+
+    env = _NanRewardEnv(1, schedule=[(2, 3, True)])
+    result = evaluate(env, HoldPolicy(), EvalProtocol(episodes=1))
+    assert result.episodes[0].return_sum is None and result.notes["non_finite_rewards"] == 3
+    assert result.summary["mean_return"] == 0.0
+    path = result.save(tmp_path / "ok.json")
+    validate_result(json.loads(path.read_text()))
+
+
+def test_checkpoint_sha256_refuses_a_missing_file(tmp_path):
+    from metasim.bench import checkpoint_sha256
+
+    assert checkpoint_sha256(None) is None
+    with pytest.raises(FileNotFoundError, match="is not a file"):
+        checkpoint_sha256(tmp_path / "missing.pt")
+    (tmp_path / "w.pt").write_bytes(b"weights")
+    assert len(checkpoint_sha256(tmp_path / "w.pt")) == 64
+
+
+def test_replay_refuses_instances_without_actions():
+    from metasim.bench import build_context, get_access_profile
+
+    env = _ScriptedEnv(1, schedule=[(1, 2, True)], pool_size=2)
+    with pytest.raises(ValueError, match="nothing to play"):
+        evaluate(env, ReplayPolicy(), EvalProtocol(episodes=1))
+    ctx = build_context(env, EvalProtocol(access=get_access_profile("visual")))
+    with pytest.raises(ValueError, match="withholds"):
+        ReplayPolicy().reset([0], [TaskInstance(index=0, seed=0)], ctx)
+
+
+def test_evaluate_clips_a_protocol_cap_above_the_task_cap():
+    env = _ScriptedEnv(1, schedule=[(None, 50, False)])
+    env.max_episode_steps = 3
+    result = evaluate(env, HoldPolicy(), EvalProtocol(episodes=1, max_episode_steps=500))
+    assert result.episodes[0].steps == 3 and result.episodes[0].time_out
+    assert result.notes["episode_cap"] == 3 and result.notes["task_cap"] == 3
+    assert result.notes["episode_cap_source"] == "task (below the protocol cap)"
+
+
+def test_policy_time_budget_charges_the_policy_not_the_simulator():
+    import time as _time
+
+    from metasim.bench import AccessProfile
+
+    class _SlowEnv(_ScriptedEnv):
+        def step(self, actions):
+            _time.sleep(0.02)
+            return super().step(actions)
+
+    budget = AccessProfile(name="clock", wall_time_s=0.05)
+    env = _SlowEnv(1, schedule=[(None, 5, False)])
+    result = evaluate(env, HoldPolicy(), EvalProtocol(episodes=1, access=budget))
+    episode = result.episodes[0]
+    assert episode.steps == 5 and episode.over_budget is None, "a slow simulator is not the policy's time"
+    assert episode.wall_time_s > 0.08 and episode.policy_time_s < 0.05
+
+    class _SlowPolicy(HoldPolicy):
+        def act(self, obs, ctx):
+            _time.sleep(0.03)
+            return super().act(obs, ctx)
+
+    result = evaluate(
+        _ScriptedEnv(1, schedule=[(None, 5, False)]), _SlowPolicy(), EvalProtocol(episodes=1, access=budget)
+    )
+    episode = result.episodes[0]
+    assert episode.over_budget is True and episode.time_out and episode.steps == 2
+    assert episode.policy_time_s > 0.05
+
+
+def test_notes_record_pool_hash_seeding_mode_and_what_the_tier_enforces():
+    one = evaluate(_ScriptedEnv(1, schedule=[(1, 2, True)], pool_size=2), HoldPolicy(), EvalProtocol(episodes=2))
+    two = evaluate(_ScriptedEnv(2, schedule=[(1, 2, True)], pool_size=2), HoldPolicy(), EvalProtocol(episodes=2))
+    assert (
+        len(one.notes["instance_pool_hash"]) == 64
+        and one.notes["instance_pool_hash"] == two.notes["instance_pool_hash"]
+    )
+    assert one.notes["seeding"] == "per-episode" and two.notes["seeding"] == "per-batch"
+    assert "observation" in one.notes["access_enforced"] and "tools" in one.notes["access_declared"]
+    from metasim.bench import result_key
+
+    assert result_key(one) != result_key(two), "num_envs changes the seeding, so it changes the experiment"
+    none = evaluate(_ScriptedEnv(1, schedule=[(1, 2, True)]), HoldPolicy(), EvalProtocol(episodes=1))
+    assert none.notes["instance_pool_hash"] is None
+
+
+def test_evaluate_refuses_a_missing_demo_file_unless_recording(monkeypatch):
+    import metasim.bench.evaluator as ev
+
+    env = _ScriptedEnv(1, schedule=[(1, 2, True)])
+    env.traj_filepath = "roboverse_data/trajs/t/v2/bot_v2.pkl.gz"
+    monkeypatch.setattr(ev, "instance_pool", lambda env: [])
+    with pytest.raises(ValueError, match=r"no demo file at roboverse_data/trajs/t/v2/bot_v2\.pkl\.gz could be read"):
+        evaluate(env, HoldPolicy(), EvalProtocol(episodes=1))
+    result = evaluate(env, HoldPolicy(), EvalProtocol(episodes=1), allow_default_instances=True)
+    assert result.notes["instance_pool"] == 0
+
+
+def test_summaries_pool_only_equals_and_name_checkpoints_apart():
+    from metasim.bench import escape_cell, matrix
+
+    def make(name, sha=None, num_envs=1, robots=("bot",), task="t"):
+        return BenchmarkResult(
+            task=task,
+            simulator="fake",
+            robots=list(robots),
+            num_envs=num_envs,
+            protocol=EvalProtocol(episodes=2).to_dict(),
+            policy={"name": name, **({"checkpoint_sha256": sha} if sha else {})},
+            episodes=[_episode(0, True), _episode(1, True)],
+        )
+
+    table = summarize([make("pi", "a" * 64), make("pi", "b" * 64), make("pi", "a" * 64)])
+    rows = [line for line in table.splitlines() if line.startswith("| t |")]
+    assert len(rows) == 2, "two checkpoints under one name are two rows"
+    assert any("pi#aaaaaaaa" in r and "| 2 | 4 |" in r for r in rows) and any("pi#bbbbbbbb" in r for r in rows)
+    table = summarize([make("hold"), make("hold", num_envs=2)])
+    assert len([line for line in table.splitlines() if line.startswith("| t |")]) == 2, "num_envs is part of the key"
+    assert "num_envs 2" in table
+    # per-task checkpoints of one method stay one method
+    table = summarize([make("pi", "a" * 64, task="t1"), make("pi", "b" * 64, task="t2")])
+    assert "pi#" not in table
+    # the headline matrix refuses to pool results that are not comparable
+    page = matrix([make("pi", robots=("bot",)), make("pi", robots=("other",))])
+    assert "mixed protocols" in page
+    assert escape_cell("a | b `c` <d> [e]") == "a \\| b \\`c\\` &lt;d&gt; \\[e\\]"

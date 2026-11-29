@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .prompts import PromptBank
-from .protocol import EvalProtocol
+from .protocol import PROTOCOL_REVISION, EvalProtocol
 
 
 def _canonical(value: Any) -> Any:
@@ -143,6 +143,28 @@ def _build_instance_pool(env) -> list[TaskInstance]:
     return []
 
 
+def pool_fingerprint(pool: list[TaskInstance]) -> str | None:
+    """SHA-256 over the pool's initial states and demo actions, in order; ``None`` for an empty pool.
+
+    Written into every result (``notes["instance_pool_hash"]``) and part of what makes two results comparable:
+    the same task evaluated on another demo file, or on a re-recorded one, is another experiment.
+    """
+    if not pool:
+        return None
+    digest = hashlib.sha256()
+    for inst in pool:
+        digest.update(inst.state_hash.encode())
+        digest.update(b"|")
+        digest.update((hash_state(inst.actions) if inst.actions else "-").encode())
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def expects_instances(env) -> bool:
+    """Whether the task names a demo file, i.e. whether an empty pool means the file is missing, not that there are none."""
+    return bool(getattr(env, "traj_filepath", None)) and bool(getattr(getattr(env, "scenario", None), "robots", None))
+
+
 def demo_budget(pool: list[TaskInstance], *, factor: float, quantile: float = 0.75) -> int | None:
     """``ceil(factor x quantile(demo lengths))`` over the pool's instances that carry demo actions.
 
@@ -163,7 +185,14 @@ def plan_instances(
     pool is cycled from index 0 so ``episodes <= len(pool)`` sees every instance once. An empty pool
     yields seed-only instances. With a prompt bank, episode ``i`` gets ``prompts.draw(task=task,
     episode=i, seed=seed + i, split=protocol.prompt_split)``; a held-out split without a bank is refused.
+    A protocol of an older :data:`~metasim.bench.protocol.PROTOCOL_REVISION` is refused: its results can
+    be read, but this evaluator does not reproduce the rules they were run under.
     """
+    if protocol.revision != PROTOCOL_REVISION:
+        raise ValueError(
+            f"protocol revision {protocol.revision} cannot be run by this MetaSim (it implements revision "
+            f"{PROTOCOL_REVISION}); build the protocol afresh instead of re-using one read from an old result"
+        )
     if prompts is None and protocol.prompt_split == "heldout":
         raise ValueError(f"{task or 'the task'} has no prompt bank; prompt_split='heldout' has nothing to draw from")
     planned: list[TaskInstance] = []
@@ -175,9 +204,10 @@ def plan_instances(
             raise ValueError(f"instance indices {bad} are outside the pool of {len(pool)}")
         chosen = [pool[i] for i in protocol.instances]
     elif pool:
-        # the round-robin starts at the seed, so runs under different seeds cover different instances and
-        # pooling them (``summarize``) adds trials instead of repeating the same ones
-        chosen = [pool[(protocol.seed + i) % len(pool)] for i in range(protocol.episodes)]
+        # episode i always runs pool[i % len(pool)]: the seed drives the simulator's randomness only, so no seed
+        # starts the cycle on the easy instances; pooling runs under different seeds repeats the instances with
+        # other noise, which is what more trials of the same experiment means
+        chosen = [pool[i % len(pool)] for i in range(protocol.episodes)]
     else:
         chosen = [TaskInstance(index=i, seed=0) for i in range(protocol.episodes)]
     for episode, inst in enumerate(chosen):

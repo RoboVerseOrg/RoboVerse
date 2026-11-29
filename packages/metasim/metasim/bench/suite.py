@@ -21,6 +21,7 @@ from typing import Any
 
 from loguru import logger as log
 
+from .access import AccessProfile
 from .protocol import EvalProtocol
 from .result import BenchmarkResult, wilson_interval
 
@@ -166,6 +167,7 @@ def get_suite(name: str) -> BenchmarkSuite:
 
 
 SCORING_FIELDS = (
+    "revision",
     "success_rule",
     "hold_steps",
     "max_episode_steps",
@@ -195,6 +197,72 @@ def _protocol_mismatch(result: BenchmarkResult, expected: EvalProtocol) -> list[
         if w != g:
             bad.append(f"{name}={g!r} (suite: {w!r})")
     return bad
+
+
+LEARNED_FAMILIES = ("il", "rl", "vla")
+"""Policy families whose number depends on weights: a submission must say where those weights are."""
+
+
+def submission_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[str]:
+    """Why ``result`` cannot enter ``suite``'s leaderboard as a reproducible row; empty when it can.
+
+    A row is reproducible when a third party can re-run it from the file alone: the task is in the suite and was
+    run by ``bench suite run`` under the suite's protocol (any access tier), on the suite's backend, from a clean
+    commit, with the command recorded, on the shipped instance pool (a ``--demos`` override carries the file's
+    hash), and with the policy's weights or model named. The same checks back ``bench validate --suite``.
+    """
+    problems: list[str] = []
+    robots = tuple(result.robots)
+    entries = [(s, e) for s, e in suite.entries() if e.task == result.task and (not e.robots or e.robots == robots)]
+    if not entries:
+        problems.append(f"task {result.task!r} with robots {list(robots)} is not in suite {suite.name!r}")
+    else:
+        split, entry = entries[0]
+        tag = result.notes.get("suite") if isinstance(result.notes, dict) else None
+        if not (isinstance(tag, dict) and tag.get("name") == suite.name and tag.get("split") == split):
+            problems.append(
+                f"not written by `bench suite run --suite {suite.name}` (notes.suite is {tag!r}, expected "
+                f"{{'name': {suite.name!r}, 'split': {split!r}}})"
+            )
+        access = result.protocol.get("access") if isinstance(result.protocol, dict) else None
+        try:
+            tier = AccessProfile.from_dict(access) if isinstance(access, dict) else AccessProfile()
+        except (TypeError, ValueError) as err:
+            tier = AccessProfile()
+            problems.append(f"unreadable access profile ({err})")
+        mismatch = _protocol_mismatch(result, replace(suite.protocol_for(entry), access=tier))
+        if mismatch:
+            problems.append("protocol differs from the suite's: " + "; ".join(mismatch))
+    if suite.simulator and result.simulator != suite.simulator:
+        problems.append(f"run on {result.simulator!r}; the suite is defined on {suite.simulator!r}")
+    provenance = result.provenance if isinstance(result.provenance, dict) else {}
+    if not provenance.get("git_commit"):
+        problems.append("no git commit recorded (provenance.git_commit)")
+    if provenance.get("git_dirty") is not False:
+        problems.append("produced from a dirty or unknown working tree (provenance.git_dirty must be false)")
+    notes = result.notes if isinstance(result.notes, dict) else {}
+    if not notes.get("command"):
+        problems.append("the command that produced it was not recorded (notes.command)")
+    if not notes.get("instance_pool_hash"):
+        problems.append("the instance pool was not fingerprinted (notes.instance_pool_hash)")
+    demos = notes.get("demos")
+    if demos is not None and not (isinstance(demos, dict) and demos.get("sha256")):
+        problems.append("notes.demos names a demo file without its sha256; a local demo file is not reproducible")
+    policy = result.policy if isinstance(result.policy, dict) else {}
+    server = policy.get("server") if isinstance(policy.get("server"), dict) else {}
+    family = policy.get("family")
+    if family in LEARNED_FAMILIES:
+        has_weights = bool(policy.get("checkpoint_sha256") and policy.get("checkpoint_url")) or bool(
+            server.get("checkpoint_sha256") or server.get("model_revision")
+        )
+        if not has_weights:
+            problems.append(
+                f"a {family!r} policy must name its weights: policy.checkpoint_sha256 + policy.checkpoint_url, or "
+                "the served policy's checkpoint_sha256 / model_revision metadata"
+            )
+    if family == "agent" and not (policy.get("model") or server.get("model")):
+        problems.append("an 'agent' policy must record the model id it called (policy.model)")
+    return problems
 
 
 def _matches(result: BenchmarkResult, split: str, entry: SuiteTask, suite: BenchmarkSuite) -> bool:

@@ -798,6 +798,8 @@ def _health_error_status(detail: str) -> str:
         return "unsupported"
     if "roboverse_data/trajs/" in detail and ("neither exists" in detail or "Cannot fetch" in detail):
         return "no-demos"
+    if "no demo file at" in detail and "could not be read" in detail:
+        return "no-demos"
     return "error"
 
 
@@ -1003,7 +1005,7 @@ _REPORT_FILES = frozenset({"suite.json", "errors.json", "health.json"})
 
 
 def _load_results(paths: list[str]):
-    """Result files from paths and directories (``*.json``, minus report files); unreadable ones are skipped."""
+    """Result files from paths and directories (every ``*.json`` below, minus report files); unreadable ones are skipped."""
     from pathlib import Path
 
     from metasim.bench import BenchmarkResult
@@ -1011,7 +1013,7 @@ def _load_results(paths: list[str]):
     files = []
     for p in paths:
         p = Path(p)
-        files.extend(sorted(f for f in p.glob("*.json") if f.name not in _REPORT_FILES) if p.is_dir() else [p])
+        files.extend(sorted(f for f in p.rglob("*.json") if f.name not in _REPORT_FILES) if p.is_dir() else [p])
     results, bad = [], 0
     for f in files:
         try:
@@ -1045,16 +1047,26 @@ def _bench_matrix(args: argparse.Namespace) -> int:
 
 
 def _bench_validate(args: argparse.Namespace) -> int:
-    """``bench validate``: every file (and every ``*.json`` under a directory, report files aside) against the schema."""
+    """``bench validate``: every file (and every ``*.json`` under a directory, report files aside) against the schema.
+
+    With ``--suite`` the files are also held to what the leaderboard requires of a submission to that suite
+    (``metasim.bench.submission_problems``): the suite's protocol and backend, a clean commit, the recorded command
+    and instance pool, the policy's weights. ``--json`` prints one object per file instead of the lines.
+    """
     from pathlib import Path
 
-    from metasim.bench import validate_result
+    from metasim.bench import BenchmarkResult, submission_problems, validate_result
 
+    suite = None
+    if args.suite:
+        from metasim.bench import get_suite
+
+        suite = get_suite(args.suite)
     files: list[Path] = []
     for p in args.paths:
         path = Path(p)
         if path.is_dir():
-            found = sorted(f for f in path.rglob("*.json") if f.name not in _REPORT_FILES)
+            found = sorted(f for f in path.rglob("*.json") if f.name not in _REPORT_FILES and f.name != "VERIFIED.json")
             if not found:
                 print(f"FAIL  {p}: no result files under this directory")
                 return 1
@@ -1062,14 +1074,27 @@ def _bench_validate(args: argparse.Namespace) -> int:
         else:
             files.append(path)
     bad = 0
+    rows = []
     for p in files:
+        problems: list[str] = []
         try:
             with open(p) as f:
-                validate_result(json.load(f))
-            print(f"ok    {p}")
+                data = json.load(f)
+            validate_result(data, require_provenance=suite is not None)
+            if suite is not None:
+                problems = submission_problems(BenchmarkResult.from_dict(data), suite)
         except (OSError, ValueError, json.JSONDecodeError) as err:
+            problems = [str(err)]
+        if problems:
             bad += 1
-            print(f"FAIL  {p}: {err}")
+        rows.append({"file": str(p), "ok": not problems, "problems": problems})
+        if not args.json:
+            if problems:
+                print(f"FAIL  {p}: " + "; ".join(problems))
+            else:
+                print(f"ok    {p}")
+    if args.json:
+        print(json.dumps(rows, indent=2))
     return 1 if bad else 0
 
 
@@ -1279,6 +1304,12 @@ def _add_bench(sub) -> None:
     mx.set_defaults(func=_bench_matrix)
     v = bs.add_parser("validate", help="check result files (or every result file under a directory) against the schema")
     v.add_argument("paths", nargs="+", help="result files or directories (a submission directory under results/)")
+    v.add_argument(
+        "--suite",
+        help="also require what the leaderboard requires of a submission to this suite (protocol, backend, clean "
+        "commit, recorded command and instance pool, policy weights)",
+    )
+    v.add_argument("--json", action="store_true", help="print one JSON object per file instead of ok / FAIL lines")
     v.set_defaults(func=_bench_validate)
 
 

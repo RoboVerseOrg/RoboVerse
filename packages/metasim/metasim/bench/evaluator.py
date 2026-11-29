@@ -23,7 +23,7 @@ from loguru import logger as log
 from metasim.utils.log import warn_once
 
 from .access import AccessProfile, restrict_observation, usage_report
-from .instances import TaskInstance, demo_budget, instance_pool, plan_instances
+from .instances import TaskInstance, demo_budget, expects_instances, instance_pool, plan_instances, pool_fingerprint
 from .policy import Policy, PolicyContext
 from .prompts import DRAW_REVISION, task_prompt_bank
 from .protocol import EvalProtocol
@@ -41,8 +41,12 @@ class _Running:
     flags: list[bool] = dataclasses.field(default_factory=list)
     steps: int = 0
     return_sum: float = 0.0
+    non_finite: int = 0
+    """Step rewards that were not finite (left out of ``return_sum``, which is then reported as ``None``)."""
     started_at: float = 0.0
-    """``time.perf_counter()`` when the episode started, for the access tier's wall-clock budget."""
+    """``time.perf_counter()`` when the episode was ready to act, for ``EpisodeResult.wall_time_s``."""
+    policy_time_s: float = 0.0
+    """Seconds spent inside ``policy.reset`` / ``policy.act`` for this episode: the access tier's budget runs on this."""
 
 
 def _declared_action_box(env) -> tuple[list[float], list[float]] | None:
@@ -281,6 +285,7 @@ def evaluate(
     on_episode: Callable[[EpisodeResult], None] | None = None,
     task_name: str | None = None,
     on_observation: Callable[[Any, dict[int, int]], None] | None = None,
+    allow_default_instances: bool = False,
 ) -> BenchmarkResult:
     """Score ``policy`` on ``env`` under ``protocol``.
 
@@ -297,12 +302,20 @@ def evaluate(
             scoring an episode at that moment; idle slots are absent. Video recorders and observation logs
             hang here (:class:`metasim.bench.video.EpisodeVideoRecorder`); the hook sees the full observation,
             not the access-restricted one the policy gets.
+        allow_default_instances: A task that names a demo file whose instances cannot be loaded is refused
+            (a run on default resets would pool with runs on the real instances); ``bench record``, which exists
+            to create that file, passes ``True`` and evaluates from the task's own initial states.
 
     Seeding: a handler's ``set_seed`` is one RNG for the whole batch, so the episodes started by one
     reset call share a seed, the lowest planned seed among them (``protocol.seed + episode``); with
     ``num_envs=1`` that is exactly ``seed + i`` for episode ``i``. ``EpisodeResult.seed`` records the
     seed the reset that started the episode was given, never a seed that was not applied. Runs are
-    reproducible for a given ``num_envs``.
+    reproducible for a given ``num_envs``, which is therefore part of what makes results comparable
+    (``notes["seeding"]`` says which mode applied); the official protocol of a suite is ``num_envs=1``.
+
+    Budget: the access tier's ``wall_time_s`` is judged on the time spent inside the policy (``reset`` and
+    ``act``), recorded per episode as ``policy_time_s``; simulator stepping, rendering and recording hooks
+    are not charged to the policy. ``wall_time_s`` stays the episode's full wall clock.
 
     Returns:
         The run, with one row per planned episode. Env slots beyond the remaining plan keep stepping
@@ -318,31 +331,38 @@ def evaluate(
         )
     pool = instance_pool(env)
     name = task_name or type(env).__name__
+    if not pool and expects_instances(env) and not allow_default_instances:
+        raise ValueError(
+            f"{name}: no demo file at {env.traj_filepath} could be read, so its instances are unknown; a run on default "
+            "resets would not be comparable with runs on the recorded instances. Download the demos, pass --demos, or "
+            "record them with `bench record` (which evaluates from the task's own initial states on purpose)"
+        )
     bank = task_prompt_bank(env)
     plan = plan_instances(pool, protocol, prompts=bank, task=name)
+    task_cap = int(getattr(env, "max_episode_steps", 0) or 0)
     cap, cap_source = protocol.max_episode_steps, "protocol" if protocol.max_episode_steps else "task"
     if protocol.demo_budget_factor is not None:
         cap = demo_budget(pool, factor=protocol.demo_budget_factor, quantile=protocol.demo_budget_quantile)
         cap_source = "demos" if cap is not None else "task"
         if cap is None:
             log.warning(f"bench: {name} has no demo actions to derive a budget from; the task's own cap applies")
-        task_cap = int(getattr(env, "max_episode_steps", 0) or 0)
-        if cap is not None and task_cap and cap > task_cap:
-            warn_once(
-                ("bench.budget_over_task_cap", name),
-                f"bench: {name}'s demo budget ({cap} steps) exceeds the task's own time-out ({task_cap}); the task "
-                f"ends episodes first, so the effective cap is {task_cap}",
-            )
-            cap, cap_source = task_cap, "task (below the demo budget)"
+    if cap is not None and task_cap and cap > task_cap:
+        # the task ends episodes first: report the cap that actually applied, whichever way the longer one was asked
+        warn_once(
+            ("bench.cap_over_task_cap", name, cap_source),
+            f"bench: {name}'s {cap_source} cap ({cap} steps) exceeds the task's own time-out ({task_cap}); the task "
+            f"ends episodes first, so the effective cap is {task_cap}",
+        )
+        cap, cap_source = task_cap, f"task (below the {'demo budget' if cap_source == 'demos' else 'protocol cap'})"
     ctx = build_context(env, protocol, max_episode_steps=cap)
     auto_reset = bool(getattr(env, "auto_reset", False))
     access = protocol.access
     if num_envs > 1 and access.wall_time_s is not None:
         warn_once(
             ("bench.wall_time_shared", name),
-            f"bench: access profile {access.name!r} sets a per-episode wall-clock budget but num_envs={num_envs}; "
-            "the clock of every episode in a batch runs while the other slots step and reset, so a budget is "
-            "only comparable between runs with the same num_envs (use num_envs=1 for a fair budget)",
+            f"bench: access profile {access.name!r} sets a per-episode policy-time budget but num_envs={num_envs}; "
+            "one policy call serves the whole batch, so its time is charged to every episode in flight and a budget "
+            "is only comparable between runs with the same num_envs (use num_envs=1 for a fair budget)",
         )
     if num_envs > 1 and access.budgets:
         warn_once(
@@ -355,6 +375,7 @@ def evaluate(
     queue: deque[tuple[int, TaskInstance]] = deque(enumerate(plan))
     running: dict[int, _Running] = {}
     results: list[EpisodeResult] = []
+    non_finite_total = [0]
     slot_state: list[Any] = [None] * num_envs  # the explicit state each slot last started from, for full batches
 
     def start(env_ids: list[int], obs_before):
@@ -376,7 +397,11 @@ def evaluate(
             slot_state[env_id] = inst.state
         started_ids = [env_id for env_id, _, _ in started]
         if started_ids:
+            t0 = time.perf_counter()
             policy.reset(started_ids, [_policy_instance(inst, access) for _, _, inst in started], ctx)
+            spent = time.perf_counter() - t0
+            for env_id in started_ids:
+                running[env_id].policy_time_s += spent
         idle = [i for i in env_ids if i not in started_ids]
         explicit = [i for i in started_ids if slot_state[i] is not None]
         default = [i for i in started_ids if slot_state[i] is None] + ([] if auto_reset else idle)
@@ -408,7 +433,11 @@ def evaluate(
     observed(obs)
 
     while running:
+        t0 = time.perf_counter()
         actions = policy.act(restrict_observation(obs, access), ctx)
+        spent = time.perf_counter() - t0
+        for run in running.values():
+            run.policy_time_s += spent
         obs, reward, terminated, time_out, info = env.step(actions)
         observed(obs)  # the frame that ends an episode belongs to it: the hook runs before the slot is released
         term, tout, succ, rew = _step_to_host(
@@ -418,10 +447,13 @@ def evaluate(
         finished: list[int] = []
         for env_id, run in list(running.items()):
             run.steps += 1
-            run.return_sum += rew[env_id]
+            if math.isfinite(rew[env_id]):
+                run.return_sum += rew[env_id]
+            else:
+                run.non_finite += 1
             run.flags.append(succ[env_id])
             elapsed = time.perf_counter() - run.started_at
-            over_time = access.wall_time_s is not None and elapsed > access.wall_time_s
+            over_time = access.wall_time_s is not None and run.policy_time_s > access.wall_time_s
             capped = (cap is not None and run.steps >= cap) or over_time
             if term[env_id] or tout[env_id] or capped:
                 first_hit = next((i + 1 for i, f in enumerate(run.flags) if f), None)
@@ -435,13 +467,15 @@ def evaluate(
                     steps=run.steps,
                     terminated=term[env_id],
                     time_out=tout[env_id] or (capped and not term[env_id]),
-                    return_sum=run.return_sum,
+                    return_sum=None if run.non_finite else run.return_sum,
                     first_success_step=first_hit,
                     prompt=run.instance.prompt,
                     prompt_variant=run.instance.prompt_variant,
                     wall_time_s=elapsed,
                     over_budget=over_time or None,
+                    policy_time_s=run.policy_time_s,
                 )
+                non_finite_total[0] += run.non_finite
                 results.append(episode)
                 if on_episode is not None:
                     on_episode(episode)
@@ -480,12 +514,19 @@ def evaluate(
         wall_time_s=time.perf_counter() - started,
         notes={
             "instance_pool": len(pool),
+            "instance_pool_hash": pool_fingerprint(pool),
             "instruction": ctx.instruction or (bank.canonical if bank else None),
             "task_class": type(env).__qualname__,
             "success_defined": success_defined,
             "episode_cap": cap or (ctx.max_episode_steps or None),
             "episode_cap_source": cap_source,
+            "task_cap": task_cap or None,
+            "seeding": "per-episode" if num_envs == 1 else "per-batch",
             "access": access.name,
+            # which of the tier's guarantees the harness enforced itself, and which only the policy can honour
+            "access_enforced": ["observation", "cameras", "proprioception", "wall_time_s"],
+            "access_declared": ["tools", "memory", "llm_calls", "llm_tokens", "tool_calls"],
+            **({"non_finite_rewards": non_finite_total[0]} if non_finite_total[0] else {}),
             **({"budget": budget} if budget else {}),
             **({"prompt_draw_revision": DRAW_REVISION} if protocol.prompt_split != "canonical" else {}),
         },

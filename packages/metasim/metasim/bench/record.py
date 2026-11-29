@@ -198,6 +198,7 @@ def record_demos(
         policy_info={"spec": "record", **(policy_info or {})},
         on_episode=_finished,
         task_name=task_name,
+        allow_default_instances=True,  # recording creates the demo file an evaluation would otherwise expect
     )
     path = Path(out)
     path.parent.mkdir(parents=True, exist_ok=True)
