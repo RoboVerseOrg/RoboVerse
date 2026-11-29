@@ -33,6 +33,31 @@ DOWNLOAD_LOCK_TIMEOUT_S = 3600.0
 """How long a process waits for another process's in-flight download of the same asset tree."""
 DATA_REPO_IDS = (REPO_ID, "SomaStacksOrg/roboverse_data")
 
+HUB_REVISION: str | None = os.environ.get("ROBOVERSE_HUB_REVISION") or None
+"""The Hub revision (commit sha, tag or branch) every download comes from; ``None`` is the repos' default branch.
+
+Assets on the Hub can change under a path. A benchmark run that must be reproducible pins the revision: a
+suite's asset manifest carries it and ``bench suite run`` applies it (:func:`set_hub_revision`), the
+``ROBOVERSE_HUB_REVISION`` environment variable sets it for a whole process, and every result records it in
+its provenance (``provenance.hub``).
+"""
+
+
+def set_hub_revision(revision: str | None) -> None:
+    """Pin (or unpin with ``None``) the Hub revision later downloads use."""
+    global HUB_REVISION
+    HUB_REVISION = revision or None
+
+
+def hub_revision() -> str | None:
+    """The pinned Hub revision, or ``None`` when downloads follow the default branch."""
+    return HUB_REVISION
+
+
+def _revision_kwargs() -> dict[str, str]:
+    return {"revision": HUB_REVISION} if HUB_REVISION else {}
+
+
 _UPSTREAM_MIRRORS: dict[str, str] = {}
 """``roboverse_data``-relative prefix -> URL base of the upstream that publishes the files under it.
 
@@ -146,7 +171,13 @@ def _fetch_companions(filepath: str) -> None:
             )
             repo_id = _find_data_repo(relpath_posix, is_optional_file=True)
             if repo_id is not None:
-                hf_hub_download(repo_id=repo_id, filename=relpath_posix, repo_type="dataset", local_dir=LOCAL_DIR)
+                hf_hub_download(
+                    repo_id=repo_id,
+                    filename=relpath_posix,
+                    repo_type="dataset",
+                    local_dir=LOCAL_DIR,
+                    **_revision_kwargs(),
+                )
                 continue
             upstream_url = _upstream_url(relpath_posix)
             if upstream_url is not None:
@@ -178,7 +209,7 @@ def _find_data_repo(relpath_posix: str, *, is_optional_file: bool = False) -> st
     errors: list[tuple[str, Exception]] = []
     for repo_id in DATA_REPO_IDS:
         try:
-            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset"):
+            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset", **_revision_kwargs()):
                 return repo_id
         except Exception as exc:
             errors.append((repo_id, exc))
@@ -284,7 +315,9 @@ def _download_tree(relpath_posix: str) -> bool:
     for repo_id in DATA_REPO_IDS:
         try:
             entries = list(
-                hf_api.list_repo_tree(repo_id, path_in_repo=relpath_posix, repo_type="dataset", recursive=True)
+                hf_api.list_repo_tree(
+                    repo_id, path_in_repo=relpath_posix, repo_type="dataset", recursive=True, **_revision_kwargs()
+                )
             )
         except Exception as exc:  # the folder is absent from this repo, or the repo is unreachable: try the next
             log.debug(f"{repo_id} has no folder {relpath_posix}: {exc}")
@@ -293,7 +326,9 @@ def _download_tree(relpath_posix: str) -> bool:
         if not files:
             continue
         for path in files:
-            hf_hub_download(repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR)
+            hf_hub_download(
+                repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR, **_revision_kwargs()
+            )
         log.info(f"Folder {relpath_posix} ({len(files)} file(s)) downloaded from the HuggingFace dataset {repo_id}.")
         return True
     return False
@@ -389,8 +424,12 @@ def check_and_download_single(filepath: str):
                 filename=relpath_posix,
                 repo_type="dataset",
                 local_dir=LOCAL_DIR,
+                **_revision_kwargs(),
             )
-            log.info(f"File {filepath} downloaded from the HuggingFace dataset {repo_id}.")
+            log.info(
+                f"File {filepath} downloaded from the HuggingFace dataset {repo_id}"
+                + (f" @ {HUB_REVISION}." if HUB_REVISION else ".")
+            )
         except Exception as e:
             raise e
         _fetch_companions(filepath)

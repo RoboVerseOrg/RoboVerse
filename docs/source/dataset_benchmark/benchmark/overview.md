@@ -53,8 +53,16 @@ and the embedded summary is what the episode rows give. It records:
 - the **policy** (name, family, checkpoint hash, a served policy's metadata, self-reported usage);
 - one row per **episode** (instance id, seed, success, steps, time-out, reward, first success step, prompt,
   wall time, policy time, a policy failure when one ended the episode);
-- **provenance**: simulator and package versions, physics time step, the robot asset's sha256, the git
-  commit and whether the tree was dirty, the exact command, the hash of the instance pool.
+- **provenance**: simulator and package versions, physics time step, the robot asset's sha256, the Hub
+  revision the assets were fetched at, the git commit and whether the tree was dirty, the exact command,
+  the hash of the instance pool and of the demo file it came from.
+
+Assets live on the Hugging Face Hub, where a path can change under a name. A suite therefore carries an
+**asset manifest** (`roboverse_pack/suites/manifests/<suite>.json`, frozen by
+`tools/assets/freeze_suite_manifest.py`): every file its tasks load with its sha256, and the Hub revision.
+`bench suite run` pins downloads to that revision and exits 1 when the loaded bytes differ from the manifest
+(`--allow-unpinned-assets` for a local experiment, which the result then says); the leaderboard refuses such a
+row. Re-publishing an asset or a demo set means re-freezing the manifest in the same pull request.
 
 Two results are **comparable** (`metasim.bench.result_key`) when task, robots, simulator, `num_envs`,
 instance pool and protocol agree; `bench summarize` pools exactly those, and names a policy with its

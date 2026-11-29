@@ -98,6 +98,8 @@ class Provenance:
     device: str = ""
     created_at: str = ""
     extras: dict[str, Any] = field(default_factory=dict)
+    hub: dict[str, Any] | None = None
+    """Where assets come from: ``{"repos": [...], "revision": <pinned revision or "main">}`` (``metasim.utils.hf_util``)."""
 
 
 @dataclass
@@ -321,6 +323,12 @@ def provenance_from_handler(
             }
     commit, dirty = _git_state(Path(metasim.__file__).resolve().parent)
     device = getattr(handler, "device", None)
+    try:
+        from metasim.utils import hf_util
+
+        hub = {"repos": list(hf_util.DATA_REPO_IDS), "revision": hf_util.hub_revision() or "main"}
+    except Exception:  # the Hub helper is optional for an offline checkout
+        hub = None
     return Provenance(
         simulator=str(getattr(scenario, "simulator", "")),
         num_envs=int(
@@ -339,6 +347,7 @@ def provenance_from_handler(
         git_commit=commit,
         git_dirty=dirty,
         assets=assets,
+        hub=hub,
         python=sys.version.split()[0],
         torch=torch.__version__,
         numpy=np.__version__,

@@ -47,7 +47,15 @@ def _result(
     commit: str = "abcdef0123456789",
 ):
     """A result as ``bench suite run`` writes it for the tabletop-mujoco suite: reproducible unless told otherwise."""
-    from metasim.bench import AccessProfile, BenchmarkResult, EpisodeResult, EvalProtocol, get_access_profile
+    from metasim.bench import AccessProfile, BenchmarkResult, EpisodeResult, EvalProtocol, get_access_profile, get_suite
+
+    manifest = get_suite(SUITE).manifest or {"assets": {}, "tasks": {}, "hub_revision": None}
+    robot_asset = "roboverse_data/robots/franka/mjcf/panda.xml"
+    assets = {"franka": {"asset": {"path": robot_asset, **manifest["assets"].get(robot_asset, {"sha256": "0" * 64})}}}
+    demo_path = manifest["tasks"].get(task, {}).get("demo_file")
+    demo_file = (
+        {"path": demo_path, **manifest["assets"][demo_path]} if demo_path else None
+    )  # a task outside the suite has no frozen demo file
 
     protocol = EvalProtocol(
         episodes=len(successes),
@@ -80,6 +88,7 @@ def _result(
         "success_defined": True,
         "command": COMMAND,
         "instance_pool_hash": "ab" * 32,
+        **({"demo_file": demo_file} if demo_file else {}),
         **({"suite": {"name": SUITE, "split": "core"}} if tagged else {}),
         **(notes_extra or {}),
     }
@@ -96,6 +105,8 @@ def _result(
             "git_commit": commit,
             "git_dirty": dirty,
             "backend_versions": {"mujoco": "3.17.0"},
+            "assets": assets,
+            "hub": {"repos": ["RoboVerseOrg/roboverse_data"], "revision": manifest.get("hub_revision")},
         },
         wall_time_s=wall_time_s,
         notes=notes,
@@ -172,6 +183,21 @@ def test_an_unreproducible_file_fails_the_build_unless_the_submission_says_it_is
         ),
         (lambda r: _result("pick_cube", "dp", (True,), policy_extra={"family": "il"}), "must name its weights"),
         (lambda r: _result("pick_cube", "agent", (True,), policy_extra={"family": "agent"}), "model id"),
+        (
+            lambda r: _result(
+                "pick_cube",
+                "replay",
+                (True,),
+                notes_extra={
+                    "demo_file": {
+                        "path": "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz",
+                        "sha256": "f" * 64,
+                        "bytes": 1,
+                    }
+                },
+            ),
+            "differs from the manifest",
+        ),
     ],
 )
 def test_each_reproducibility_rule_is_enforced(gen, tmp_path, make, message):

@@ -1,0 +1,336 @@
+{
+  "suite": "tabletop-mujoco",
+  "simulator": "mujoco",
+  "hub_revision": "fab63ccaaed54f413901f86edc3fa1ab77a96500",
+  "assets": {
+    "roboverse_data/robots/franka/mjcf/assets/finger_0.obj": {
+      "sha256": "215098c0fcdf7192f6c503a37cf49e3efecf8a9e1320f02b17c5584d89cc5b2c",
+      "bytes": 87872
+    },
+    "roboverse_data/robots/franka/mjcf/assets/finger_1.obj": {
+      "sha256": "cf239e9aca26bba09dbbf1c544c47d87cfc9a2f0637c8bb786af750b6d4eca44",
+      "bytes": 64651
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand.stl": {
+      "sha256": "94493e94f30fe940f2c8ca2f155c3bbe67bbff406d3edf5e261670d2f0f6e2ed",
+      "bytes": 10084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand_0.obj": {
+      "sha256": "b94aab901086f85df04c019b30f43bf9aa23a7ad0443ec80a8c14662a41cabd2",
+      "bytes": 9091
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand_1.obj": {
+      "sha256": "cd76f7494bb314406a1819c46eb826ee254894f87235714f604a470653d9badb",
+      "bytes": 121863
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand_2.obj": {
+      "sha256": "e0f44a71712afa5b98eb20355eff17763d3e2e19f459b2bef19abed3727e64b3",
+      "bytes": 596001
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand_3.obj": {
+      "sha256": "a431a06d99e88a1b322b3122a01424ee7704daeaad0bc343b90b9604f014ad0c",
+      "bytes": 902145
+    },
+    "roboverse_data/robots/franka/mjcf/assets/hand_4.obj": {
+      "sha256": "21f96ef6a8de082e41b1ea9834f1043de359e5d60305541bcb63539581f53bff",
+      "bytes": 151988
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0.stl": {
+      "sha256": "dfc6d94330de8ddb005b311bfdba9f3b8e1aa7c256b71592ee7ff32cb9a9a5aa",
+      "bytes": 10084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_0.obj": {
+      "sha256": "6b9f41a4c203540daaeb7a33cc3d0d6c6a32dc8bba187074eeaf97b3e36b3f9c",
+      "bytes": 296497
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_1.obj": {
+      "sha256": "57673d2ee2a9db2e10c8986ae57c56a7c39c012b60fd26d7d8549553b664a5ed",
+      "bytes": 103978
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_10.obj": {
+      "sha256": "c9198b9d8534d628d097b0f2b239bb30343353182df098ce0d9db6bc13326848",
+      "bytes": 343308
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_11.obj": {
+      "sha256": "f0adec78d6677b7799d25121981270e8bfe119b5c18d08a91ee37a54ad75f65c",
+      "bytes": 22295
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_2.obj": {
+      "sha256": "1ca435a2a87a9608a146a47955724d43dd7ce10fc3dd3018800aa98f8ba86e05",
+      "bytes": 590892
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_3.obj": {
+      "sha256": "3e9c6334d2b3b47944af3458ee5f20519abc20fe7ee23063bb53405ccab28046",
+      "bytes": 47588
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_4.obj": {
+      "sha256": "215d25789704936120f119c0bc1cc7f68516dd3f8f1df61457b71acac3873f26",
+      "bytes": 211200
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_5.obj": {
+      "sha256": "9361b104e93743045107aa5b15fb1a0835ba9c1f355aae71f56403cf6a9c33f6",
+      "bytes": 17023
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_7.obj": {
+      "sha256": "2dc0b8ebbbc80e4c065d71e195adbc384f673438641fac82b07b801b4d2837cb",
+      "bytes": 30699
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_8.obj": {
+      "sha256": "3b8c436999db5586b8eb47bed2b0aa7de6993868b2681b4c04246eeac42fdb7a",
+      "bytes": 3263194
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link0_9.obj": {
+      "sha256": "45178f97d2b5da6bce11f610212c4ef7d08c73db33a4fc38e1b7f66b93d023f5",
+      "bytes": 105629
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link1.obj": {
+      "sha256": "51091e776b16babdbe2f3849b5c041f921d1f11dd94ac19a0f1c81abf496fbae",
+      "bytes": 3274995
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link1.stl": {
+      "sha256": "e41a39a94108fcf56aacff603fc91ec80541f4c1af17b51a0de5617f5566e6d2",
+      "bytes": 15084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link2.obj": {
+      "sha256": "5c9f8e715de52c3eb71b475de35993b3b96081e02abea9f28c414768877fc59b",
+      "bytes": 3295608
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link2.stl": {
+      "sha256": "370f7605a0fae3529db169ded50f52f171024aa792d4d773bc84197301f6a039",
+      "bytes": 15084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link3.stl": {
+      "sha256": "0a8d638b9349c6c0eefc4e888636ac4838c4b27170f18a51699321118af709c1",
+      "bytes": 15084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link3_0.obj": {
+      "sha256": "ce2da87f51708e11b189249d41401065dabe89a06e251185a06cef4d5ff27178",
+      "bytes": 3046804
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link3_1.obj": {
+      "sha256": "2880b7753a7173f38fa87ee21da4dfc7fa7be46fbe07bac5aef9e128513cb118",
+      "bytes": 65260
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link3_2.obj": {
+      "sha256": "670cff81ae84693769ca4ae658c154cf909d81167e7c8d22b70ea977f2504efa",
+      "bytes": 83591
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link3_3.obj": {
+      "sha256": "30ede0c812efd0e0b767d134a4eae0b84e0fa407bb6325a5a555e0569b3a3ffd",
+      "bytes": 457684
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link4.stl": {
+      "sha256": "0180ebb5772ec9840cb049750cffb29a9ddc90311752a16ea34757782ef9e48d",
+      "bytes": 15084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link4_0.obj": {
+      "sha256": "443bf6d178177cf347951ecf107ccd10ca444e605e375b67304579e5f948806f",
+      "bytes": 83486
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link4_1.obj": {
+      "sha256": "ca935ec7cc8b3f0e86aa079c76b0b3bf593b1e9830bab0fa7131ac51577c74f0",
+      "bytes": 3148001
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link4_2.obj": {
+      "sha256": "c89caf26d379c35bb9e191ee2d91d09ab29ecc792b48d8bc10b39e5b38222175",
+      "bytes": 455522
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link4_3.obj": {
+      "sha256": "1495d17f45bdb230cf58b0beef9da4e8c9cfe76a3d2d38da89017efe5e093136",
+      "bytes": 67497
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_0.obj": {
+      "sha256": "a3238b8f2af0f2eb66d9fe63dc5d41ac52d5d38507241b5ed10e3cb019ab3e71",
+      "bytes": 824158
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_1.obj": {
+      "sha256": "9d994bbf83ec241e301b5197a6846da13f2a4a0582edb2c0f76962c5549649d6",
+      "bytes": 63174
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_2.obj": {
+      "sha256": "83b4ffe9f772cd7fe182e98640650eebc899aaf01842656574b0416c90dd40a4",
+      "bytes": 3856621
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_collision_0.obj": {
+      "sha256": "3e5aa75fb13f193555c3dfb999df91d81df25006a5c3af5338297d78137c129b",
+      "bytes": 3861
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_collision_1.obj": {
+      "sha256": "87cd8f621071df010f774cbde789282b8463840dfe704f8bdfa2e29be0142e15",
+      "bytes": 2412
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link5_collision_2.obj": {
+      "sha256": "823ab6c8f7b1d79e0844fa071d82a03499ff68e34fddb1ba3451032c22736040",
+      "bytes": 3786
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6.stl": {
+      "sha256": "20b768e99a0e0440b5754dcca108016434e57937cc356acd9c352ccd3cb27f77",
+      "bytes": 10084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_0.obj": {
+      "sha256": "0504c70ebf1b284ee8faae7dcb896b8830bc672a6552015dd5dbd121fa031fb9",
+      "bytes": 157563
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_1.obj": {
+      "sha256": "45f7ca77695198b6d86ec2417ad4e42e6275044f0f96266699ee8e1057757ac1",
+      "bytes": 27106
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_10.obj": {
+      "sha256": "365f26c21d10332cab8d8704645cb46930c30b3085956f2d097498c793f24db4",
+      "bytes": 368502
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_11.obj": {
+      "sha256": "8ae61e08b3ad064f25bbf03b22e59cc15d65883b5a7ce92711aff29df2493901",
+      "bytes": 32653
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_12.obj": {
+      "sha256": "f28d1bfd62b0244ffd19fb35fe9edefdf583d3c9167db944e87185d919e1d021",
+      "bytes": 3894
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_13.obj": {
+      "sha256": "0a55fa92dccb261d07200e6565fca4c850fd17f0c1ecf38821c0b97d51796c7d",
+      "bytes": 3798
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_14.obj": {
+      "sha256": "750ae3ee4781e62e3a045c662195247b03f6642b05aa93104f08258e5f6eba26",
+      "bytes": 444469
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_15.obj": {
+      "sha256": "5999c1c2497a004a7c4bbe034cdf13744f839d85ae7a11b1bc386c48a3e642e6",
+      "bytes": 668552
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_16.obj": {
+      "sha256": "551d7a8b37c53e7a152d008b4e36992e5b5abe74a4be18b57ee6319c27def09f",
+      "bytes": 3675358
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_2.obj": {
+      "sha256": "e54eee4d8232947ee8af65afd5a067e09dac2da6e7e585cb1dccb65496457da0",
+      "bytes": 9916
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_3.obj": {
+      "sha256": "d4f6a25ef32fa1fa4734146981994ee760232cb077c80fea6487d78a077c7f27",
+      "bytes": 11943
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_4.obj": {
+      "sha256": "be353480fe71d46f7a96f0a3cbb7e112caaf8d88368826f321a36a253c8749b2",
+      "bytes": 13846
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_5.obj": {
+      "sha256": "7c87664623c3e1a6cb330db273227a69626dc5e53b4caff1d4ee7911eb3340c6",
+      "bytes": 11841
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_6.obj": {
+      "sha256": "8fbc031e0d07b795ebf99115c75223141caaba317cab569159f3d477a7821681",
+      "bytes": 12597
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_7.obj": {
+      "sha256": "7dc5ebb799fe281aab27d6e84e7a4efa0a8e42da2369ec83de3ea3f206f62d73",
+      "bytes": 4382
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_8.obj": {
+      "sha256": "e3f77381817a341030f9dcc4c4aa7c559f80411b453fd87eb0fefecca82151bf",
+      "bytes": 9131
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link6_9.obj": {
+      "sha256": "25a56ea9b02a03b6cb5a81f31c54f54d0185e1a0b3937c37e4289d896e50215a",
+      "bytes": 17616
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7.stl": {
+      "sha256": "92ac6afcf7574c034d3170d8a68e95ac9048ab9d0dd5bbd8311b86e551b9ab1c",
+      "bytes": 10084
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_0.obj": {
+      "sha256": "04586b0bde011715cfc22072ac72fe0717eb4d4817bcf665987ce6cd88eb2b93",
+      "bytes": 1362355
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_1.obj": {
+      "sha256": "c3f72289f394c9d6749a4a327fb11f05b203c37c95032c92f28019b40ebe7e00",
+      "bytes": 121358
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_2.obj": {
+      "sha256": "d2faecedb304d0989040d082410378dc949dbbda23bd18c05134f08aae984db5",
+      "bytes": 208907
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_3.obj": {
+      "sha256": "b62d87c4d4bdb7b281ed341d347c39dad0e50bf36aed8ac11d050073701d5f70",
+      "bytes": 123684
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_4.obj": {
+      "sha256": "cb78ccb61fd4ad6c7bff4c4d2e6cb41e1964a5a3e1a28e67c0c6202371cfc018",
+      "bytes": 85732
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_5.obj": {
+      "sha256": "099071d3090b51471ba52f4f90814fd3089f4975d196e4d488117073d0bfe491",
+      "bytes": 226402
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_6.obj": {
+      "sha256": "99469e2d95ab74ce0292f2f16954c87a8a7dc16652e62e970fe37c94330a81bb",
+      "bytes": 99900
+    },
+    "roboverse_data/robots/franka/mjcf/assets/link7_7.obj": {
+      "sha256": "426c3db8a19373f3dc73d4bec672e948121b2914c10e2e7b9c7ea80643a19e54",
+      "bytes": 792162
+    },
+    "roboverse_data/robots/franka/mjcf/panda.xml": {
+      "sha256": "1414ff6358dda4f1c66d8021d473a7940ddbcbece66e0ab61156af395112d3a2",
+      "bytes": 14690
+    },
+    "roboverse_data/trajs/maniskill/lift_peg_upright/v2/franka_v2.pkl.gz": {
+      "sha256": "9f78e4adcd17457e67fb414a2f236caab1a206c6d2d07ca1ef641707d1ca5e4d",
+      "bytes": 55279
+    },
+    "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz": {
+      "sha256": "edcc2d469b8fb5ea538a1bdf13b45e6c8e9f7278b5b642f5cb2f62ff849cbe63",
+      "bytes": 7586193
+    },
+    "roboverse_data/trajs/maniskill/pull_cube/v2/franka_v2.pkl.gz": {
+      "sha256": "498ea44b2ea6c12e65d237a6a19a6847d85570abd9bb813b7f7ff031f3217ed8",
+      "bytes": 474958
+    },
+    "roboverse_data/trajs/maniskill/push_cube/v2/franka_v2.pkl.gz": {
+      "sha256": "98972f43119f089cc8e9c9a730879757b947ec855518c841107f7c73f5cdafc6",
+      "bytes": 2228838
+    },
+    "roboverse_data/trajs/maniskill/stack_cube/v2/franka_v2.pkl.gz": {
+      "sha256": "b8c3f59fc418dc69f2aba8f2bd601211a22cccfd67d862ecb7eb762fa86acda8",
+      "bytes": 6332794
+    }
+  },
+  "tasks": {
+    "pick_cube": {
+      "split": "core",
+      "assets": [
+        "roboverse_data/robots/franka/mjcf/panda.xml"
+      ],
+      "demo_file": "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz"
+    },
+    "stack_cube": {
+      "split": "core",
+      "assets": [
+        "roboverse_data/robots/franka/mjcf/panda.xml"
+      ],
+      "demo_file": "roboverse_data/trajs/maniskill/stack_cube/v2/franka_v2.pkl.gz"
+    },
+    "push_cube": {
+      "split": "core",
+      "assets": [
+        "roboverse_data/robots/franka/mjcf/panda.xml"
+      ],
+      "demo_file": "roboverse_data/trajs/maniskill/push_cube/v2/franka_v2.pkl.gz"
+    },
+    "pull_cube": {
+      "split": "core",
+      "assets": [
+        "roboverse_data/robots/franka/mjcf/panda.xml"
+      ],
+      "demo_file": "roboverse_data/trajs/maniskill/pull_cube/v2/franka_v2.pkl.gz"
+    },
+    "lift_peg_upright": {
+      "split": "core",
+      "assets": [
+        "roboverse_data/robots/franka/mjcf/panda.xml"
+      ],
+      "demo_file": "roboverse_data/trajs/maniskill/lift_peg_upright/v2/franka_v2.pkl.gz"
+    }
+  }
+}

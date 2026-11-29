@@ -149,7 +149,10 @@ register_suite(BenchmarkSuite(
 The replay ceiling of every suite task on its backend is a row of the [leaderboard](leaderboard.md), from
 the committed result files; this page keeps no copy of it.
 
-Only tasks whose demos replay on the suite's backend belong in a suite. `bench health` is the gate.
+Only tasks whose demos replay on the suite's backend belong in a suite. `bench health` is the gate. A suite
+also freezes the bytes it is scored on: `roboverse_pack/suites/manifests/<suite>.json` lists every asset and
+demo file with its sha256 and the Hub revision (`tools/assets/freeze_suite_manifest.py --suite <name>`);
+`bench suite run` pins downloads to it and refuses a run on other bytes unless `--allow-unpinned-assets`.
 In `tabletop-mujoco` the demo budget tightens push_cube (216 steps), pull_cube (237) and
 lift_peg_upright (534). pick_cube and stack_cube keep their 250-step time-out, because their recorded
 demos run that long even when the task is solved by about step 120. Every task in the suite has a

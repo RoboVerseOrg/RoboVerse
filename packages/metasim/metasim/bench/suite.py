@@ -66,6 +66,10 @@ class BenchmarkSuite:
     protocol: EvalProtocol = field(default_factory=EvalProtocol)
     simulator: str | None = None
     description: str = ""
+    manifest: Mapping[str, Any] | None = None
+    """The suite's asset manifest (``tools/assets/freeze_suite_manifest.py``): ``{"hub_revision": ..., "assets":
+    {<roboverse_data path>: {"sha256", "bytes"}}}``. When set, ``bench suite run`` pins Hub downloads to the
+    revision and a submission's hashed assets and demo files must match (:func:`manifest_problems`)."""
 
     def __post_init__(self) -> None:
         if not self.splits:
@@ -199,6 +203,48 @@ def _protocol_mismatch(result: BenchmarkResult, expected: EvalProtocol) -> list[
     return bad
 
 
+def manifest_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[str]:
+    """Where ``result``'s hashed assets and demo file differ from ``suite.manifest``; empty when they agree or no manifest.
+
+    Every asset the provenance hashed and the demo file the instances came from must be in the manifest with the
+    same sha256: a result scored on other bytes is another experiment, however the file was named.
+    """
+    manifest = suite.manifest
+    if not manifest:
+        return []
+    expected = manifest.get("assets") or {}
+    problems: list[str] = []
+    provenance = result.provenance if isinstance(result.provenance, dict) else {}
+    hashed: list[tuple[str, str | None]] = []
+    for label, fields in (provenance.get("assets") or {}).items():
+        if not isinstance(fields, dict):
+            continue
+        for _, meta in fields.items():
+            if isinstance(meta, dict) and meta.get("path"):
+                hashed.append((str(meta["path"]), meta.get("sha256")))
+    notes = result.notes if isinstance(result.notes, dict) else {}
+    demo = notes.get("demo_file")
+    if isinstance(demo, dict) and demo.get("path"):
+        hashed.append((str(demo["path"]), demo.get("sha256")))
+    elif expected:
+        problems.append("the demo file the instances came from was not recorded (notes.demo_file)")
+    if not hashed and expected:
+        problems.append("no asset was hashed into the provenance; the suite manifest cannot be checked")
+    for path, sha in hashed:
+        want = expected.get(path)
+        if want is None:
+            problems.append(f"{path} is not in the suite's asset manifest")
+        elif want.get("sha256") != sha:
+            problems.append(
+                f"{path}: sha256 {str(sha)[:12]} differs from the manifest's {str(want.get('sha256'))[:12]}"
+            )
+    revision = manifest.get("hub_revision")
+    hub = provenance.get("hub") if isinstance(provenance.get("hub"), dict) else None
+    if revision and hub and hub.get("revision") not in (revision, None):
+        problems.append(f"assets were fetched from Hub revision {hub.get('revision')!r}, the suite pins {revision!r}")
+    return problems
+
+
 LEARNED_FAMILIES = ("il", "rl", "vla")
 """Policy families whose number depends on weights: a submission must say where those weights are."""
 
@@ -262,6 +308,7 @@ def submission_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[
             )
     if family == "agent" and not (policy.get("model") or server.get("model")):
         problems.append("an 'agent' policy must record the model id it called (policy.model)")
+    problems.extend(manifest_problems(result, suite))
     return problems
 
 

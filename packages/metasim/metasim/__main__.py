@@ -654,6 +654,13 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
         raise SystemExit(f"suite {suite.name!r} names no simulator; pass --sim")
     out_dir = args.out_dir or os.path.join("bench_results", "suites", suite.name, sim)
     isolate = args.isolate == "always" or (args.isolate == "auto" and sim in ISOLATED_HEALTH_BACKENDS)
+    pinned = (suite.manifest or {}).get("hub_revision") if isinstance(suite.manifest, dict) else None
+    if pinned and not getattr(args, "allow_unpinned_assets", False):
+        from metasim.utils.hf_util import set_hub_revision
+
+        set_hub_revision(str(pinned))  # every download of this run comes from the revision the suite was frozen at
+        os.environ["ROBOVERSE_HUB_REVISION"] = str(pinned)  # and so do the isolated children's
+    asset_problems: dict[str, list[str]] = {}
     overrides = {k: v for k, v in {"episodes": args.episodes, "seed": args.seed}.items() if v is not None}
     suite = _suite_under_access(suite, args.access)
     if args.episodes is not None and any(
@@ -675,6 +682,12 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                 out_path = os.path.join(out_dir, f"{split}__{entry.task}__{robots}__{policy_name}.json")
                 result = _suite_task_isolated(entry, protocol, args, sim, out_path, split)
                 result.notes["suite"] = {"name": suite.name, "split": split}
+                from metasim.bench import manifest_problems
+
+                found = manifest_problems(result, suite)
+                if found:
+                    result.notes["asset_check"] = found
+                    asset_problems[entry.task] = found
                 result.save(out_path)
             else:
                 policy, policy_info = _make_policy(args)
@@ -726,6 +739,12 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                     transcripts = _write_transcripts(policy, out_path)
                     if transcripts:
                         result.notes["transcripts"] = transcripts
+                    from metasim.bench import manifest_problems
+
+                    found = manifest_problems(result, suite)
+                    if found:
+                        result.notes["asset_check"] = found
+                        asset_problems[entry.task] = found
                     result.save(out_path)  # before close()
                 finally:
                     env.close()
@@ -744,6 +763,17 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
     elif os.path.exists(errors_path):
         os.remove(errors_path)  # a clean re-run into the same directory must not keep the last run's failures
     complete = all(block["complete"] for block in report["splits"].values())
+    if asset_problems:
+        for task, found in asset_problems.items():
+            print(f"{task}: assets differ from the suite's manifest: " + "; ".join(found), file=sys.stderr)
+        if not getattr(args, "allow_unpinned_assets", False):
+            print(
+                "the results were scored on other bytes than the suite was frozen with (they record it under "
+                "notes.asset_check and the leaderboard will refuse them); re-freeze the manifest deliberately with "
+                "tools/assets/freeze_suite_manifest.py, or pass --allow-unpinned-assets for a local experiment",
+                file=sys.stderr,
+            )
+            return 1
     return 0 if complete and not failures else 1
 
 
@@ -1487,6 +1517,12 @@ def _add_bench(sub) -> None:
         choices=("auto", "always", "never"),
         default="auto",
         help="run each task in its own interpreter (auto: for backends that boot once per process, e.g. isaacsim)",
+    )
+    sr.add_argument(
+        "--allow-unpinned-assets",
+        action="store_true",
+        help="do not pin Hub downloads to the suite manifest's revision and exit 0 when the loaded assets or demo "
+        "files differ from it (the results then carry notes.asset_check and cannot enter the leaderboard)",
     )
     _add_remote_args(sr)
     sr.set_defaults(func=_bench_suite_run)

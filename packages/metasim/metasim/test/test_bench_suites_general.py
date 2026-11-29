@@ -395,6 +395,65 @@ def test_remote_handshake_and_server_errors(served):
         RemotePolicy("http://127.0.0.1:9", retries=0, timeout=2)
 
 
+def test_manifest_problems_hold_a_result_to_the_suites_frozen_bytes():
+    """A suite with an asset manifest refuses a result whose hashed assets or demo file differ from it."""
+    from metasim.bench import manifest_problems
+
+    manifest = {
+        "hub_revision": "abc123",
+        "assets": {
+            "roboverse_data/robots/bot/mjcf/bot.xml": {"sha256": "a" * 64, "bytes": 10},
+            "roboverse_data/trajs/t/v2/bot_v2.pkl.gz": {"sha256": "b" * 64, "bytes": 20},
+        },
+    }
+    suite = BenchmarkSuite(name="pinned", splits={"core": ("t",)}, simulator="fake", manifest=manifest)
+    result = _result("t", 1, 1)
+    result.provenance = {
+        "assets": {"bot": {"asset": {"path": "roboverse_data/robots/bot/mjcf/bot.xml", "sha256": "a" * 64}}},
+        "hub": {"repos": ["x"], "revision": "abc123"},
+    }
+    result.notes["demo_file"] = {"path": "roboverse_data/trajs/t/v2/bot_v2.pkl.gz", "sha256": "b" * 64, "bytes": 20}
+    assert manifest_problems(result, suite) == []
+    result.notes["demo_file"]["sha256"] = "c" * 64
+    assert manifest_problems(result, suite) == [
+        "roboverse_data/trajs/t/v2/bot_v2.pkl.gz: sha256 cccccccccccc differs from the manifest's bbbbbbbbbbbb"
+    ]
+    result.notes.pop("demo_file")
+    assert "was not recorded" in manifest_problems(result, suite)[0]
+    result.provenance["assets"]["bot"]["asset"]["path"] = "roboverse_data/robots/other/x.xml"
+    assert any("not in the suite's asset manifest" in p for p in manifest_problems(result, suite))
+    result.provenance["hub"]["revision"] = "main"
+    assert any("the suite pins 'abc123'" in p for p in manifest_problems(result, suite))
+    assert manifest_problems(result, BenchmarkSuite(name="free", splits={"core": ("t",)})) == []
+
+
+def test_hub_revision_is_pinnable_and_reaches_every_download(monkeypatch):
+    from types import SimpleNamespace
+
+    import metasim.utils.hf_util as hf_util
+
+    seen = []
+    listed = []
+    monkeypatch.setattr(hf_util, "hf_hub_download", lambda **kw: seen.append(kw))
+
+    def list_repo_tree(repo_id, **kw):
+        listed.append(kw)
+        return [SimpleNamespace(path="trajs/t/v2/bot_v2.pkl.gz", size=3)]
+
+    monkeypatch.setattr(hf_util.hf_api, "list_repo_tree", list_repo_tree)
+    monkeypatch.setattr(hf_util, "HUB_REVISION", None)
+    assert hf_util._revision_kwargs() == {}
+    hf_util.set_hub_revision("deadbeef")
+    assert hf_util.hub_revision() == "deadbeef" and hf_util._revision_kwargs() == {"revision": "deadbeef"}
+    assert hf_util._download_tree("trajs/t/v2") is True
+    assert listed and all(kw.get("revision") == "deadbeef" for kw in listed)
+    assert seen and all(kw.get("revision") == "deadbeef" for kw in seen)
+    hf_util.set_hub_revision(None)
+    assert hf_util.hub_revision() is None
+    assert hf_util._download_tree("trajs/t/v2") is True
+    assert "revision" not in seen[-1] and "revision" not in listed[-1]
+
+
 def test_served_policy_reports_usage_on_the_wire_and_requires_its_token():
     """`/act` carries the usage counters as deltas; a server with a token answers 401 without it."""
     import urllib.error

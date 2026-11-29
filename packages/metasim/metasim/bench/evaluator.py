@@ -569,6 +569,7 @@ def evaluate(
         notes={
             "instance_pool": len(pool),
             "instance_pool_hash": pool_fingerprint(pool),
+            **({"demo_file": demo_file} if (demo_file := _demo_file(env)) else {}),
             "instruction": ctx.instruction or (bank.canonical if bank else None),
             "task_class": type(env).__qualname__,
             "success_defined": success_defined,
@@ -624,6 +625,29 @@ def _usage_number(value: Any) -> int | float | None:
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             return None
     return value if math.isfinite(value) else None
+
+
+def _demo_file(env) -> dict[str, Any] | None:
+    """``{"path", "sha256", "bytes"}`` of the demo file the instances came from, or None when the task has none here.
+
+    A task may name a directory (``trajs/<task>/v2``); the file is then the robot's own (``<robot>_v2.pkl.gz``).
+    """
+    traj = getattr(env, "traj_filepath", None)
+    if not isinstance(traj, str) or not traj:
+        return None
+    from pathlib import Path
+
+    from metasim.utils.trajectory import _resolve_asset, _sha256
+
+    candidates = [traj]
+    robots = list(getattr(getattr(env, "scenario", None), "robots", None) or [])
+    for robot in robots:
+        candidates.append(str(Path(traj) / f"{robot.name}_v2.pkl.gz"))
+    for candidate in candidates:
+        path = _resolve_asset(candidate)
+        if path is not None and path.is_file():
+            return {"path": candidate, "sha256": _sha256(path), "bytes": path.stat().st_size}
+    return None
 
 
 def _provenance(env, seed: int) -> dict[str, Any]:
