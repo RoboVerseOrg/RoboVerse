@@ -296,6 +296,20 @@ def test_a_restricted_tier_hides_the_instance_state_and_the_object_list_at_reset
         assert (policy.ctx.extras["scenario"].objects == []) is hidden
         # the env itself was still reset from the explicit instance states
         assert all(states is not None for _, states, _ in env.resets)
+        # below privileged the instance's identity goes too: the pool is a public file, so an index would let the
+        # policy look the initial state up; the handle it gets is opaque and differs from run to run
+        indices = [inst.index for inst in instances]
+        if hidden:
+            assert all(inst.state_hash == "" and inst.seed == 0 for inst in instances)
+            assert indices != [0, 1] and len(set(indices)) == 2
+            again = evaluate(
+                _ImageEnv(1, [(1, 2, False)], pool_size=2), spy := _Spy(), EvalProtocol(episodes=2, access=access)
+            )
+            assert [inst.index for batch in spy.resets for inst in batch] != indices
+            assert [e.instance_index for e in again.episodes] == [0, 1], "the result still records the real instances"
+        else:
+            assert indices == [0, 1]
+        assert "instance_identity" in result.notes["access_enforced"]
         if hidden:
             assert all(obs.objects == {} and obs.cameras["front"].depth is None for obs in policy.seen)
 

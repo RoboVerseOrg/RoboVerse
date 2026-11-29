@@ -33,6 +33,7 @@ import os
 import platform
 import subprocess
 import sys
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -98,6 +99,8 @@ class Provenance:
     device: str = ""
     created_at: str = ""
     extras: dict[str, Any] = field(default_factory=dict)
+    hub: dict[str, Any] | None = None
+    """Where assets come from: ``{"repos": [...], "revision": <pinned revision or "main">}`` (``metasim.utils.hf_util``)."""
 
 
 @dataclass
@@ -191,6 +194,55 @@ def _resolve_asset(value: str) -> Path | None:
         if candidate.is_file():
             return candidate
     return None
+
+
+def _resolve_dir(value: str) -> Path | None:
+    """The directory a config path names on this machine, by the same rule as :func:`_resolve_asset`."""
+    path = Path(value).expanduser()
+    if path.is_dir():
+        return path
+    data_dir = os.environ.get("ROBOVERSE_DATA_DIR")
+    if data_dir and not path.is_absolute():
+        parts = path.parts
+        rel = Path(*parts[1:]) if parts and parts[0] == "roboverse_data" else path
+        candidate = Path(data_dir).expanduser() / rel
+        if candidate.is_dir():
+            return candidate
+    return None
+
+
+def resolve_demo_file(traj: str, robot_names: Sequence[str]) -> tuple[str, Path] | None:
+    """``(configured path, local file)`` of the demo file ``traj`` names, or None when it is not on this machine.
+
+    ``traj`` is a task's ``traj_filepath``: a file, or a directory the loader resolves to the robot's own file
+    (``<robot>_v2.<ext>``, ``<robot>.<ext>``, ``<robot>.npz``, ``episode.npz``). The same rule is used here, so the
+    file the instances were loaded from is the file that is recorded and frozen. The configured path of a file
+    inside a directory is ``<traj>/<file>``.
+    """
+    path = _resolve_asset(traj)
+    if path is not None:
+        return traj, path
+    folder = _resolve_dir(traj)
+    if folder is None:
+        return None
+    from metasim.utils.demo_util.demo_util import _resolve_traj_file
+
+    for robot in robot_names:
+        try:
+            found = Path(_resolve_traj_file(str(folder), robot))
+        except (FileNotFoundError, ValueError):
+            continue
+        return f"{traj.rstrip('/')}/{found.name}", found
+    return None
+
+
+def scenario_entities(scenario) -> list:
+    """The configs a backend loads assets for: robots, objects and a structured scene, in that order."""
+    entities = list(getattr(scenario, "robots", []) or []) + list(getattr(scenario, "objects", []) or [])
+    scene = getattr(scenario, "scene", None)
+    if scene is not None and not isinstance(scene, str):
+        entities.append(scene)  # loaded like any other asset (MuJoCo builds the root model from it)
+    return entities
 
 
 def _asset_files(cfg, simulator: str) -> tuple[dict[str, tuple[str, Path]], list[str]]:
@@ -303,11 +355,7 @@ def provenance_from_handler(
     decimation = int(getattr(scenario, "decimation", 1))
     env_step = env_step_seconds(handler)
     assets: dict[str, dict[str, Any]] = {}
-    entities = list(getattr(scenario, "robots", []) or []) + list(getattr(scenario, "objects", []) or [])
-    scene = getattr(scenario, "scene", None)
-    if scene is not None and not isinstance(scene, str):
-        entities.append(scene)  # loaded like any other asset (MuJoCo builds the root model from it)
-    for cfg in entities:
+    for cfg in scenario_entities(scenario):
         files, unresolved = _asset_files(cfg, str(getattr(scenario, "simulator", "")))
         label = getattr(cfg, "name", type(cfg).__name__)
         if unresolved:
@@ -321,6 +369,12 @@ def provenance_from_handler(
             }
     commit, dirty = _git_state(Path(metasim.__file__).resolve().parent)
     device = getattr(handler, "device", None)
+    try:
+        from metasim.utils import hf_util
+
+        hub = {"repos": list(hf_util.DATA_REPO_IDS), "revision": hf_util.hub_revision() or "main"}
+    except Exception:  # the Hub helper is optional for an offline checkout
+        hub = None
     return Provenance(
         simulator=str(getattr(scenario, "simulator", "")),
         num_envs=int(
@@ -339,6 +393,7 @@ def provenance_from_handler(
         git_commit=commit,
         git_dirty=dirty,
         assets=assets,
+        hub=hub,
         python=sys.version.split()[0],
         torch=torch.__version__,
         numpy=np.__version__,

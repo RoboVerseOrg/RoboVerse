@@ -38,3 +38,24 @@ def test_every_suite_task_supports_a_heldout_language_evaluation(name):
         assert len(bank.train) >= 8 and len(bank.heldout) >= 4, f"{entry.task}: too few paraphrases"
         plan = plan_instances([], EvalProtocol(episodes=20, prompt_split="heldout"), prompts=bank, task=entry.task)
         assert {p.prompt for p in plan} <= set(bank.heldout)
+
+
+def test_the_tabletop_suite_carries_its_frozen_asset_manifest():
+    """The suite pins what it was scored on: the Hub revision and the sha256 of every file its tasks load."""
+    import hashlib
+    from pathlib import Path
+
+    suite = get_suite("tabletop-mujoco")
+    manifest = suite.manifest
+    assert manifest and manifest["suite"] == "tabletop-mujoco" and manifest["simulator"] == "mujoco"
+    assert len(manifest["hub_revision"]) == 40, "a commit sha of the data repository"
+    for _, entry in suite.entries():
+        task = manifest["tasks"][entry.task]
+        assert task["demo_file"] in manifest["assets"], f"{entry.task}: its demo file is not in the manifest"
+        assert all(a in manifest["assets"] for a in task["assets"])
+    for path, meta in manifest["assets"].items():
+        assert len(meta["sha256"]) == 64 and meta["bytes"] > 0
+        local = Path(path)
+        if local.is_file():  # on a machine with the assets, the manifest matches them (CI has none: skipped)
+            digest = hashlib.sha256(local.read_bytes()).hexdigest()
+            assert digest == meta["sha256"], f"{path} differs from the frozen manifest; re-freeze deliberately"

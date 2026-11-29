@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import threading
 from collections import Counter
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -29,6 +30,7 @@ from metasim.bench import (
     suite_report,
     suite_table,
     task_prompt_bank,
+    validate_result,
 )
 from metasim.bench import suite as suite_mod
 from metasim.bench.remote import actions_to_array, flatten_observation, unflatten_observation
@@ -373,10 +375,125 @@ def test_remote_handshake_and_server_errors(served):
 
     broken = served(Broken())
     env = _DictObsEnv(num_envs=1, schedule=[(None, 3, False)], pool_size=1)
-    with pytest.raises(RuntimeError, match="model exploded"):
-        evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=1))
+    # a server failure is the policy's loss, not the run's: the episode ends as a time-out that names the error
+    result = evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=2))
+    assert [e.policy_error for e in result.episodes] == [
+        "PolicyError: policy server POST "
+        + broken.url
+        + "/act answered 500: "
+        + '{"error": "RuntimeError: model exploded"}'
+    ] * 2
+    assert all(e.time_out and not e.success and e.steps == 0 for e in result.episodes)
+    assert result.notes["policy_errors"] == 2
+    validate_result(result.to_dict())
+    # ... until the failures look systematic
+    from metasim.bench import PolicyError
+
+    with pytest.raises(PolicyError, match="2 consecutive policy failures"):
+        evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=5), max_policy_errors=2)
     with pytest.raises(ConnectionError):
         RemotePolicy("http://127.0.0.1:9", retries=0, timeout=2)
+
+
+def test_manifest_problems_hold_a_result_to_the_suites_frozen_bytes():
+    """A suite with an asset manifest refuses a result whose hashed assets or demo file differ from it."""
+    from metasim.bench import manifest_problems
+
+    manifest = {
+        "hub_revision": "abc123",
+        "assets": {
+            "roboverse_data/robots/bot/mjcf/bot.xml": {"sha256": "a" * 64, "bytes": 10},
+            "roboverse_data/trajs/t/v2/bot_v2.pkl.gz": {"sha256": "b" * 64, "bytes": 20},
+        },
+    }
+    suite = BenchmarkSuite(name="pinned", splits={"core": ("t",)}, simulator="fake", manifest=manifest)
+    result = _result("t", 1, 1)
+    result.provenance = {
+        "assets": {"bot": {"asset": {"path": "roboverse_data/robots/bot/mjcf/bot.xml", "sha256": "a" * 64}}},
+        "hub": {"repos": ["x"], "revision": "abc123"},
+    }
+    result.notes["demo_file"] = {"path": "roboverse_data/trajs/t/v2/bot_v2.pkl.gz", "sha256": "b" * 64, "bytes": 20}
+    assert manifest_problems(result, suite) == []
+    result.notes["demo_file"]["sha256"] = "c" * 64
+    assert manifest_problems(result, suite) == [
+        "roboverse_data/trajs/t/v2/bot_v2.pkl.gz: sha256 cccccccccccc differs from the manifest's bbbbbbbbbbbb"
+    ]
+    result.notes.pop("demo_file")
+    assert "was not recorded" in manifest_problems(result, suite)[0]
+    result.provenance["assets"]["bot"]["asset"]["path"] = "roboverse_data/robots/other/x.xml"
+    assert any("not in the suite's asset manifest" in p for p in manifest_problems(result, suite))
+    result.provenance["hub"]["revision"] = "main"
+    assert any("the suite pins 'abc123'" in p for p in manifest_problems(result, suite))
+    assert manifest_problems(result, BenchmarkSuite(name="free", splits={"core": ("t",)})) == []
+
+
+def test_hub_revision_is_pinnable_and_reaches_every_download(monkeypatch):
+    from types import SimpleNamespace
+
+    import metasim.utils.hf_util as hf_util
+
+    seen = []
+    listed = []
+    monkeypatch.setattr(hf_util, "hf_hub_download", lambda **kw: seen.append(kw))
+
+    def list_repo_tree(repo_id, **kw):
+        listed.append(kw)
+        return [SimpleNamespace(path="trajs/t/v2/bot_v2.pkl.gz", size=3)]
+
+    monkeypatch.setattr(hf_util.hf_api, "list_repo_tree", list_repo_tree)
+    monkeypatch.setattr(hf_util, "HUB_REVISION", None)
+    assert hf_util._revision_kwargs(hf_util.REPO_ID) == {}
+    hf_util.set_hub_revision("deadbeef")
+    assert hf_util.hub_revision() == "deadbeef" and hf_util._revision_kwargs(hf_util.REPO_ID) == {
+        "revision": "deadbeef"
+    }
+    assert hf_util._revision_kwargs("SomaStacksOrg/roboverse_data") == {}, (
+        "a commit of REPO_ID does not exist in a mirror"
+    )
+    assert hf_util._download_tree("trajs/t/v2") is True
+    assert listed and all(kw.get("revision") == "deadbeef" for kw in listed)
+    assert seen and all(kw.get("revision") == "deadbeef" for kw in seen)
+    hf_util.set_hub_revision(None)
+    assert hf_util.hub_revision() is None
+    assert hf_util._download_tree("trajs/t/v2") is True
+    assert "revision" not in seen[-1] and "revision" not in listed[-1]
+
+
+def test_served_policy_reports_usage_on_the_wire_and_requires_its_token():
+    """`/act` carries the usage counters as deltas; a server with a token answers 401 without it."""
+    import urllib.error
+
+    from metasim.bench import PolicyServer
+
+    class Counting(HoldPolicy):
+        def __init__(self):
+            self.calls = 0
+
+        def act(self, obs, ctx):
+            self.calls += 1
+            return super().act(obs, ctx)
+
+        def usage(self):
+            return {"llm_calls": self.calls, "llm_tokens": 10 * self.calls, "ignored": 5}
+
+    server = PolicyServer(Counting(), port=0, token="s3cret")
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert server.metadata["features"] == ["usage", "auth"]
+        with pytest.raises(RuntimeError, match="401"):
+            RemotePolicy(server.url, retries=0, token=None)
+        env = _DictObsEnv(num_envs=1, schedule=[(None, 3, False)], pool_size=1)
+        policy = RemotePolicy(server.url, token="s3cret")
+        result = evaluate(env, policy, EvalProtocol(episodes=2), task_name="t")
+        assert policy.usage() == {"llm_calls": 6, "llm_tokens": 60}, "deltas summed over the run; unknown keys dropped"
+        assert result.policy["usage"] == {"llm_calls": 6, "llm_tokens": 60}
+        assert result.policy["usage_source"] == "self-reported"
+        with pytest.raises(urllib.error.HTTPError, match="401"):
+            urllib.request.urlopen(server.url + "/metadata", timeout=5)
+    finally:
+        server.shutdown()
+        thread.join(timeout=5)
 
 
 def test_observation_codec_roundtrip_and_key_filter():
@@ -586,8 +703,8 @@ def test_remote_names_the_server_when_a_200_answer_is_not_an_action_array(served
     env = _DictObsEnv(num_envs=1, schedule=[(1, 2, False)], pool_size=1)
     for reply in ({"error": "boom"}, [1, 2, 3], {"actions": "nope"}):
         monkeypatch.setattr(policy, "_request", lambda *a, _r=reply, **k: _r)
-        with pytest.raises(ValueError, match="policy server"):
-            evaluate(env, policy, EvalProtocol(episodes=1), task_name="t")
+        result = evaluate(env, policy, EvalProtocol(episodes=1), task_name="t")
+        assert "policy server" in result.episodes[0].policy_error and result.episodes[0].time_out
 
     class _Raw:
         def read(self):
@@ -601,5 +718,346 @@ def test_remote_names_the_server_when_a_200_answer_is_not_an_action_array(served
 
     monkeypatch.undo()
     monkeypatch.setattr(policy._opener, "open", lambda *a, **k: _Raw())
-    with pytest.raises(ValueError, match="non-JSON"):
+    with pytest.raises(RuntimeError, match="non-JSON"):
         policy._request("GET", "/metadata")
+
+
+def test_conformance_passes_a_protocol_server_and_names_what_a_bad_one_gets_wrong():
+    """`bench conformance` exercises metadata, reset, act (chunks too), partial reset and malformed input; no simulator."""
+    import http.server
+    import json as _json
+
+    from metasim.bench import conformance
+
+    class Chunky:
+        name = "chunky"
+        family = "il"
+
+        def reset(self, env_ids, instances, ctx):
+            pass
+
+        def act(self, obs, ctx):
+            return torch.zeros(ctx.num_envs, 4, ctx.action_dim) + 3.0  # a chunk of 4, outside the [-1, 1] box
+
+    for policy, horizon in ((HoldPolicy(), None), (Chunky(), 4)):
+        server = PolicyServer(policy, port=0, metadata={"checkpoint": "none"})
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            report = conformance(server.url, num_envs=3, action_dim=5)
+        finally:
+            server.shutdown()
+        rows = {r.check: r for r in report.rows}
+        assert report.ok, report.table()
+        assert set(rows) == {
+            "metadata",
+            "reset",
+            "act",
+            "action box",
+            "determinism",
+            "latency",
+            "partial reset",
+            "malformed act",
+            "unknown path",
+        }
+        assert "3 envs, 5 joints" in rows["reset"].detail
+        if horizon:
+            assert f"horizon {horizon}" in rows["act"].detail and "leave the box" in rows["action box"].detail
+        else:
+            assert rows["act"].detail == "shape (3, 5)" and "inside" in rows["action box"].detail
+        assert "400" in rows["malformed act"].detail, "an undecodable body is the client's fault, not a server error"
+        assert report.to_dict()["metadata"]["checkpoint"] == "none" and "verdict: pass" in report.table()
+
+    class WrongProtocol(http.server.BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            body = _json.dumps({"protocol": "something/else", "name": "x"}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), WrongProtocol)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        report = conformance(f"http://127.0.0.1:{httpd.server_address[1]}")
+    finally:
+        httpd.shutdown()
+    assert not report.ok and [r.check for r in report.rows] == ["metadata"]
+    assert "something/else" in report.rows[0].detail and "verdict: FAIL" in report.table()
+    unreachable = conformance("http://127.0.0.1:9", timeout=2)
+    assert not unreachable.ok and "unreachable" in unreachable.rows[0].detail
+
+
+def test_conformance_uses_a_robot_config_action_box():
+    from types import SimpleNamespace
+
+    from metasim.bench.remote import synthetic_context, synthetic_observation
+
+    cfg = SimpleNamespace(
+        name="toy",
+        actuators={"j1": None, "j0": None, "f": None},
+        joint_limits={"j0": (-1.0, 2.0), "j1": (-3.0, 3.0), "f": (0.0, 0.04)},
+        default_joint_positions={"j0": 0.5, "j1": 0.0, "f": 0.04},
+    )
+    ctx = synthetic_context(num_envs=2, robot_cfg=cfg)
+    assert ctx.action_joint_names == {"toy": ["f", "j0", "j1"]} and ctx.action_dim == 3
+    assert ctx.action_low.tolist() == [0.0, -1.0, -3.0]
+    assert ctx.default_action.tolist() == pytest.approx([0.04, 0.5, 0.0])
+    obs = synthetic_observation(ctx)
+    assert obs["obs/robots/toy/joint_pos"].shape == (2, 3) and obs["obs/cameras/front/rgb"].shape == (2, 64, 64, 3)
+
+
+# ----------------------------------------------------------------------------------------------
+# every bench CLI entry, end to end through main(), on fabricated result files (no simulator)
+# ----------------------------------------------------------------------------------------------
+
+
+def _write_results(tmp_path):
+    import json as _json
+
+    files = []
+    for name, task, succ, policy in (("a_p", "a", 9, "p"), ("b_p", "b", 1, "p"), ("c_q", "c", 3, "q")):
+        path = tmp_path / f"{name}.json"
+        path.write_text(_json.dumps(_result(task, succ, 10 if task != "c" else 5, policy=policy).to_dict()))
+        files.append(str(path))
+    return files
+
+
+def test_cli_access_list_and_suite_list(monkeypatch, capsys):
+    import json as _json
+
+    import metasim.__main__ as cli
+    from metasim.bench import suite as suite_mod
+    from metasim.task import registry
+
+    assert cli.main(["bench", "access"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("| name | observation |") and "| privileged |" in out and "| visual |" in out
+
+    monkeypatch.setattr(registry, "list_tasks", lambda: ["pick_cube", "push_cube", "walk"])
+    assert cli.main(["bench", "list", "--json", "--filter", "cube"]) == 0
+    data = _json.loads(capsys.readouterr().out)
+    assert data == {"count": 2, "tasks": ["pick_cube", "push_cube"]}
+    assert cli.main(["bench", "list"]) == 0
+    assert capsys.readouterr().out.splitlines() == ["pick_cube", "push_cube", "walk"]
+
+    monkeypatch.setattr(suite_mod, "list_suites", lambda: ["toy"])
+    monkeypatch.setattr(suite_mod, "get_suite", lambda name: SUITE)
+    import metasim.bench as bench
+
+    monkeypatch.setattr(bench, "list_suites", lambda: ["toy"])
+    monkeypatch.setattr(bench, "get_suite", lambda name: SUITE)
+    assert cli.main(["bench", "suite", "list", "--json"]) == 0
+    listed = _json.loads(capsys.readouterr().out)
+    assert listed[0]["name"] == "toy" and listed[0]["splits"] == {"core": ["a", "b"], "heldout": ["c"]}
+    assert listed[0]["protocol"]["episodes"] == 10
+    assert cli.main(["bench", "suite", "list"]) == 0
+    assert "toy  [fake]  core (2), heldout (1)" in capsys.readouterr().out
+
+
+def test_cli_summarize_matrix_validate_on_result_files(tmp_path, capsys):
+    import metasim.__main__ as cli
+
+    files = _write_results(tmp_path)
+    assert cli.main(["bench", "summarize", *files]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("|") and "| a |" in out and "| c |" in out, out
+
+    assert cli.main(["bench", "matrix", str(tmp_path)]) == 0, "a directory is walked for result files"
+    out = capsys.readouterr().out
+    assert "| p |" in out and "| q |" in out, out
+
+    broken = tmp_path / "broken.json"
+    broken.write_text('{"task": "x"}')
+    assert cli.main(["bench", "validate", files[0], str(broken)]) == 1
+    out = capsys.readouterr().out
+    assert out.splitlines()[0].startswith("ok    ") and out.splitlines()[1].startswith("FAIL  ")
+    assert cli.main(["bench", "validate", files[0]]) == 0
+
+    assert cli.main(["bench", "summarize", str(tmp_path / "nothing_here")]) == 1
+    assert "no result files found" in capsys.readouterr().err
+
+
+def test_cli_suite_report_scores_files_against_a_suite(monkeypatch, tmp_path, capsys):
+    import json as _json
+
+    import metasim.__main__ as cli
+    import metasim.bench as bench
+
+    monkeypatch.setattr(bench, "get_suite", lambda name: SUITE)
+    files = _write_results(tmp_path)
+    # the heldout task c is scored by policy q only: with --policy p the heldout split is incomplete -> exit 1
+    assert cli.main(["bench", "suite", "report", "--suite", "toy", "--policy", "p", *files]) == 1
+    table = capsys.readouterr().out
+    assert "### core" in table and "core: task-macro 0.500" in table, table  # a 0.9, b 0.1 -> macro 0.5
+    assert "heldout: INCOMPLETE" in table
+    out = tmp_path / "report"
+    code = cli.main(["bench", "suite", "report", "--suite", "toy", "--policy", "q", "--out-dir", str(out), *files])
+    report = _json.loads((out / "suite.json").read_text())
+    assert (out / "suite.md").exists() and set(report["splits"]) == {"core", "heldout"}
+    assert code == 1 and report["splits"]["heldout"]["complete"] and not report["splits"]["core"]["complete"]
+    with pytest.raises(SystemExit, match="several policies"):
+        cli.main(["bench", "suite", "report", "--suite", "toy", *files])
+
+
+def test_cli_conformance_exits_on_the_verdict(capsys):
+    import metasim.__main__ as cli
+
+    server = PolicyServer(HoldPolicy(), port=0)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        assert cli.main(["bench", "conformance", "--policy-url", server.url, "--num-envs", "1"]) == 0
+        out = capsys.readouterr().out
+        assert "verdict: pass" in out and "1 envs, 7 joints" in out
+    finally:
+        server.shutdown()
+    assert cli.main(["bench", "conformance", "--policy-url", "http://127.0.0.1:9", "--timeout", "1"]) == 1
+    assert "unreachable" in capsys.readouterr().out
+
+
+def test_cli_suite_run_writes_one_result_per_task_and_reports_a_broken_one(monkeypatch, tmp_path, capsys):
+    """`bench suite run` (in-process path): a result file per task, the suite report, errors.json, exit 1 when a task breaks."""
+    import json as _json
+
+    import metasim.__main__ as cli
+    import metasim.bench as bench
+
+    class _Env:
+        def __init__(self, task):
+            self.task = task
+            self.scenario = SimpleNamespace(robots=[SimpleNamespace(name="bot")], simulator="fake")
+
+        def close(self):
+            pass
+
+    def fake_make_env(task, **kwargs):
+        if task == "c":
+            raise RuntimeError("asset missing for c")
+        return _Env(task)
+
+    def fake_evaluate(
+        env, policy, protocol, policy_info=None, on_episode=None, task_name=None, on_observation=None, **_kw
+    ):
+        return _result(task_name, 2, protocol.episodes, policy=policy.name, protocol=protocol)
+
+    monkeypatch.setattr(bench, "get_suite", lambda name: SUITE)
+    monkeypatch.setattr(bench, "evaluate", fake_evaluate)
+    monkeypatch.setattr(cli, "_make_env", fake_make_env)
+    monkeypatch.setattr(cli, "_make_policy", lambda args: (HoldPolicy(), {}))
+    out = tmp_path / "suite"
+    code = cli.main([
+        "bench",
+        "suite",
+        "run",
+        "--suite",
+        "toy",
+        "--policy",
+        "hold",
+        "--out-dir",
+        str(out),
+        "--episodes",
+        "3",
+        "--isolate",
+        "never",
+    ])
+    assert code == 1, "a task that cannot be built fails the run"
+    files = sorted(p.name for p in out.glob("*.json"))
+    assert files == ["core__a__bot__hold.json", "core__b__bot__hold.json", "errors.json", "suite.json"], files
+    assert _json.loads((out / "errors.json").read_text()) == [
+        {"split": "heldout", "task": "c", "error": "RuntimeError: asset missing for c"}
+    ]
+    saved = _json.loads((out / "core__a__bot__hold.json").read_text())
+    assert saved["notes"]["suite"] == {"name": "toy", "split": "core"} and saved["protocol"]["episodes"] == 3
+    report = _json.loads((out / "suite.json").read_text())
+    assert report["splits"]["core"]["complete"] and not report["splits"]["heldout"]["complete"]
+    err = capsys.readouterr().err
+    assert "=== toy/core: a" in err and "c: ERROR RuntimeError: asset missing for c" in err
+
+    monkeypatch.setattr(cli, "_make_env", lambda task, **kw: _Env(task))
+    assert (
+        cli.main([
+            "bench",
+            "suite",
+            "run",
+            "--suite",
+            "toy",
+            "--policy",
+            "hold",
+            "--out-dir",
+            str(out),
+            "--isolate",
+            "never",
+        ])
+        == 0
+    )
+    assert not (out / "errors.json").exists() or _json.loads((out / "errors.json").read_text()) == [], (
+        "a clean run leaves no stale errors"
+    )
+
+
+def test_cli_record_drives_the_recorder_and_prints_what_was_kept(monkeypatch, tmp_path, capsys):
+    """`bench record` builds the env, hands the policy and provenance to record_demos and reports the summary."""
+    import metasim.__main__ as cli
+    import metasim.bench.record as record_mod
+
+    class _Env:
+        scenario = SimpleNamespace(robots=[SimpleNamespace(name="bot")], simulator="fake")
+        closed = False
+
+        def close(self):
+            self.closed = True
+
+    env = _Env()
+    calls = {}
+
+    def fake_record(env_, policy, protocol, *, out, success_only, task_name, on_episode, policy_info):
+        calls.update(policy=policy.name, out=out, success_only=success_only, task=task_name, info=policy_info)
+        result = _result(task_name, 3, protocol.episodes, policy=policy.name, protocol=protocol)
+        return result, {"robot": "bot", "kept": 3, "dropped": protocol.episodes - 3, "path": out}
+
+    monkeypatch.setattr(record_mod, "record_demos", fake_record)
+    monkeypatch.setattr(cli, "_make_env", lambda *a, **k: env)
+    monkeypatch.setattr(cli, "_make_policy", lambda args: (HoldPolicy(), {"spec": "hold"}))
+    monkeypatch.setattr(cli, "_apply_demos_override", lambda env, demos: None)
+    out = str(tmp_path / "demos.pkl.gz")
+    code = cli.main([
+        "bench",
+        "record",
+        "--task",
+        "t",
+        "--sim",
+        "mujoco",
+        "--policy",
+        "hold",
+        "--episodes",
+        "4",
+        "--out",
+        out,
+    ])
+    assert code == 0 and env.closed
+    assert calls == {"policy": "hold", "out": out, "success_only": True, "task": "t", "info": {"spec": "hold"}}
+    line = capsys.readouterr().out
+    assert line.startswith("t [bot @ mujoco] hold:") and "kept 3 demo(s), dropped 1" in line, line
+    assert (
+        cli.main([
+            "bench",
+            "record",
+            "--task",
+            "t",
+            "--sim",
+            "mujoco",
+            "--policy",
+            "hold",
+            "--episodes",
+            "4",
+            "--out",
+            out,
+            "--keep-failures",
+        ])
+        == 0
+    )
+    assert calls["success_only"] is False

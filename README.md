@@ -9,6 +9,8 @@
   <a href="https://roboverseorg.github.io"><img src="https://img.shields.io/badge/project-page-brightgreen" alt="Project Page"></a>
   <a href="https://arxiv.org/abs/2504.18904"><img src="https://img.shields.io/badge/paper-preprint-red" alt="Paper"></a>
   <a href="https://roboverse.wiki"><img src="https://img.shields.io/badge/doc-page-orange" alt="Documentation"></a>
+  <a href="https://github.com/RoboVerseOrg/RoboVerse/actions/workflows/tests.yml"><img src="https://img.shields.io/github/actions/workflow/status/RoboVerseOrg/RoboVerse/tests.yml?branch=main&label=tests" alt="Tests"></a>
+  <a href="https://github.com/RoboVerseOrg/RoboVerse/actions/workflows/nightly-gate.yml"><img src="https://img.shields.io/github/actions/workflow/status/RoboVerseOrg/RoboVerse/nightly-gate.yml?branch=main&label=nightly%20gate" alt="Nightly gate"></a>
   <a href="https://github.com/RoboVerseOrg/RoboVerse/issues"><img src="https://img.shields.io/github/issues/RoboVerseOrg/RoboVerse?color=yellow" alt="Issues"></a>
   <a href="https://github.com/RoboVerseOrg/RoboVerse/discussions"><img src="https://img.shields.io/github/discussions/RoboVerseOrg/RoboVerse?color=blueviolet" alt="Discussions"></a>
   <a href="https://discord.gg/6e2CPVnAD3"><img src="https://img.shields.io/discord/1356345436927168552?logo=discord&color=blue" alt="Discord"></a>
@@ -16,7 +18,21 @@
 </p>
 
 
+## What RoboVerse is (1.0)
+
+RoboVerse is an **evaluation entry for robot policies**: one evaluator, one result schema, explicit
+information-access tiers (what a policy may see is part of the protocol), tasks that passed a replay gate on
+the engines the release stands behind (MuJoCo and Isaac Sim 6), and a leaderboard where every number has a
+result file. Policies plug in as a tiny Python protocol or are served over HTTP from their own environment,
+so a model never has to leave your infrastructure to be scored.
+
+- [Evaluate a policy in ten minutes](docs/source/start/evaluate_a_policy.md)
+- [Add a task](docs/source/start/add_a_task.md) and [add a robot](docs/source/start/add_a_robot.md): the gate is the review
+- [Leaderboard](docs/source/dataset_benchmark/benchmark/leaderboard.md), generated from `results/`
+- `roboverse_pack/tasks/RETIRED_TASKS.md`: what was removed by the gate and how to bring it back
+
 ## 💡 News
+- [2026-11-28] 1.0: the benchmark protocol (`python -m metasim bench`), information-access tiers, the methods x perspectives matrix, and a task registry curated to what passes the gate.
 - [2025-04-10] RoboVerse gets accepted by RSS 2025!
 - [2025-04-03] Code released! This codebase is actively evolving, and we are continuously working to improve it. Contributions from the open-source community are highly encouraged, and we welcome feedback and bug reports through the GitHub Issues page.
 
@@ -29,6 +45,18 @@ git clone https://github.com/RoboVerseOrg/RoboVerse.git
 cd RoboVerse
 python -m pip install -e "packages/metasim[mujoco]" -e ".[mujoco]"   # MetaSim first, then RoboVerse
 ```
+
+Your first result, from the repository root (assets download on first use):
+
+```bash
+python -m metasim bench run --task pick_cube --sim mujoco --policy replay --episodes 10   # the task's demo ceiling
+python -m metasim bench validate bench_results/*.json                                     # the file checks against itself
+```
+
+Then [evaluate a policy in ten minutes](docs/source/start/evaluate_a_policy.md): plug in your own policy, in
+process or served over HTTP, pick what it may see, score the suite, and submit a leaderboard row. The
+[benchmark page](docs/source/dataset_benchmark/benchmark/overview.md) says what a number means and the
+[leaderboard](docs/source/dataset_benchmark/benchmark/leaderboard.md) is generated from the committed results.
 
 For development:
 

@@ -211,7 +211,7 @@ def test_scripted_policy_refuses_without_object_poses(tmp_path):
 
 
 def test_camera_presets_are_added_to_a_scenario_once():
-    assert set(CAMERA_PRESETS) >= {"front", "side", "top"}
+    assert set(CAMERA_PRESETS) >= {"front", "side", "top", "il"} and camera_preset("il").name == "camera0"
     assert camera_preset("front").name == "front" and camera_preset("front").data_types == ["rgb", "depth"]
     with pytest.raises(ValueError, match="unknown camera preset"):
         camera_preset("wrist")
@@ -299,18 +299,21 @@ def test_agent_builds_a_transcript_and_counts_usage_without_a_model(tmp_path, mo
     replies = iter([
         [{"type": "text", "text": "query"}, {"type": "tool_use", "id": "t1", "name": "get_state", "input": {}}],
         [
+            # a thinking block comes back verbatim with the turn (the API rejects a turn it was stripped from)
+            {"type": "thinking", "thinking": "grasp first", "signature": "sig"},
             {"type": "tool_use", "id": "t2", "name": "grasp", "input": {}},
-            {"type": "tool_use", "id": "t3", "name": "release", "input": {}},  # a second call in one turn is dropped
         ],
         [{"type": "tool_use", "id": "t4", "name": "done", "input": {"reason": "ok"}}],
     ])
     policy = agent_mod.LLMAgentPolicy(model="fake", max_calls=5, tcp_offset=(0.0, 0.0, 0.0))
+    assert policy.metadata["model"] == "fake" and policy.metadata["max_calls"] == 5
 
     def fake_call(ep):
         policy._usage["llm_calls"] += 1
         policy._usage["llm_tokens"] += 100
         ep.calls += 1
-        return next(replies)
+        raw = next(replies)
+        return raw, [b for b in raw if b["type"] in ("text", "tool_use")]
 
     monkeypatch.setattr(policy, "_call", fake_call)
     joints = sorted(cfg.actuators)
@@ -326,7 +329,7 @@ def test_agent_builds_a_transcript_and_counts_usage_without_a_model(tmp_path, mo
     assert (
         ep.messages[1]["content"][-1]["name"] == "get_state" and ep.messages[2]["content"][0]["type"] == "tool_result"
     )
-    assert [b["id"] for b in ep.messages[3]["content"] if b["type"] == "tool_use"] == ["t2"], "one tool per turn"
+    assert [b["type"] for b in ep.messages[3]["content"]] == ["thinking", "tool_use"], "the turn goes back verbatim"
     assert act["finger_joint"] == 0.0, "the grasp tool closes the gripper"
     for _ in range(agent_mod.Gripper(0.0).steps + 1):
         policy.act(obs, ctx)
@@ -335,6 +338,7 @@ def test_agent_builds_a_transcript_and_counts_usage_without_a_model(tmp_path, mo
     assert policy.usage() == {"llm_calls": 3, "llm_tokens": 300, "tool_calls": 3, "llm_time_s": 0.0}
     assert ep.decisions[0].startswith("get_state({})") and ep.decisions[-1].startswith("done(")
     assert policy.act(obs, ctx)[0]["toy"]["dof_pos_target"][joints[0]] == pytest.approx(0.0), "holds once done"
+    assert policy.flush_transcripts() == [ep.decisions], "the open episode is closed and its decisions handed out"
 
 
 def test_agent_refuses_a_tier_without_tools(tmp_path):
@@ -349,3 +353,15 @@ def test_agent_refuses_a_tier_without_tools(tmp_path):
     )  # fmt: skip
     with pytest.raises(ValueError, match="allows no tools"):
         LLMAgentPolicy().reset([0], [None], ctx)
+
+
+def test_matrix_keeps_engines_apart():
+    rows = [_result("pick", "replay", 10, 10), _result("pick", "replay", 5, 10)]
+    rows[1].simulator = "isaacsim"
+    table = matrix(rows)
+    assert (
+        "| replay @mujoco | 1.000 (1 tasks, 10 ep) |" in table
+        and "| replay @isaacsim | 0.500 (1 tasks, 10 ep) |" in table
+    )
+    assert "| replay |" not in matrix([_result("pick", "replay", 10, 10)]).splitlines()[0], "one engine: no suffix"
+    assert "| replay | 1.000 (1 tasks, 10 ep) |" in matrix([_result("pick", "replay", 10, 10)])

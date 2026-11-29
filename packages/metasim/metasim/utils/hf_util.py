@@ -33,6 +33,37 @@ DOWNLOAD_LOCK_TIMEOUT_S = 3600.0
 """How long a process waits for another process's in-flight download of the same asset tree."""
 DATA_REPO_IDS = (REPO_ID, "SomaStacksOrg/roboverse_data")
 
+HUB_REVISION: str | None = os.environ.get("ROBOVERSE_HUB_REVISION") or None
+"""The Hub revision (commit sha, tag or branch) every download comes from; ``None`` is the repos' default branch.
+
+Assets on the Hub can change under a path. A benchmark run that must be reproducible pins the revision: a
+suite's asset manifest carries it and ``bench suite run`` applies it (:func:`set_hub_revision`), the
+``ROBOVERSE_HUB_REVISION`` environment variable sets it for a whole process, and every result records it in
+its provenance (``provenance.hub``). The revision is a commit of :data:`REPO_ID`; the mirror repos in
+:data:`DATA_REPO_IDS` are read at their default branch.
+"""
+
+
+def set_hub_revision(revision: str | None) -> None:
+    """Pin (or unpin with ``None``) the Hub revision later downloads use."""
+    global HUB_REVISION
+    HUB_REVISION = revision or None
+
+
+def hub_revision() -> str | None:
+    """The pinned Hub revision, or ``None`` when downloads follow the default branch."""
+    return HUB_REVISION
+
+
+def _revision_kwargs(repo_id: str) -> dict[str, str]:
+    """The ``revision=`` to pass for ``repo_id``: the pin applies to :data:`REPO_ID`, whose commit it names.
+
+    A commit sha of one repository does not exist in another, so the mirror repos are read at their default
+    branch; a suite's manifest hashes catch a file that differs there.
+    """
+    return {"revision": HUB_REVISION} if HUB_REVISION and repo_id == REPO_ID else {}
+
+
 _UPSTREAM_MIRRORS: dict[str, str] = {}
 """``roboverse_data``-relative prefix -> URL base of the upstream that publishes the files under it.
 
@@ -95,6 +126,35 @@ _COMPANION_FILES = ("LICENSE", "LICENSE.txt", "LICENSE.md", "README.md")
 _COMPANIONS_PROBED: set[str] = set()
 """Directories whose licence / README companions were already looked for in this process."""
 
+_USD_SUFFIXES = (".usd", ".usda", ".usdc", ".usdz")
+_USD_COMPOSED: set[str] = set()
+"""USD files whose composition (payloads, references, sublayers) was already resolved in this process."""
+
+
+def _fetch_usd_composition(filepath: str) -> None:
+    """Fetch the payloads / references / sublayers a USD file composes from, when ``pxr`` can read them.
+
+    A robot USD is often a shell over ``configuration/*.usd`` next to it; a single-file fetch brings the shell and
+    Isaac Sim then finds no rigid bodies in it. Only a ``pxr`` the process already imported is used (importing one
+    before Isaac Sim starts breaks its launch); without one nothing is judged here, and the folder fetch above covers
+    a fresh machine.
+    """
+    if not filepath.lower().endswith(_USD_SUFFIXES):
+        return
+    key = os.path.realpath(filepath)
+    if key in _USD_COMPOSED:
+        return
+    _USD_COMPOSED.add(key)
+    try:
+        from metasim.utils.asset_check import fetch_usd_dependencies
+
+        deps = fetch_usd_dependencies(filepath, fetch=check_and_download_single)
+    except Exception as exc:  # the file itself is in place; its composition is reported, not raised, here
+        log.debug(f"USD composition of {filepath} not resolved: {exc}")
+        return
+    if deps is not None and deps.unresolved:
+        log.warning(f"{filepath} composes from files that could not be fetched: {deps.unresolved}")
+
 
 def _fetch_companions(filepath: str) -> None:
     """Fetch the licence / README that sit next to a freshly downloaded description file, from wherever it came.
@@ -117,7 +177,13 @@ def _fetch_companions(filepath: str) -> None:
             )
             repo_id = _find_data_repo(relpath_posix, is_optional_file=True)
             if repo_id is not None:
-                hf_hub_download(repo_id=repo_id, filename=relpath_posix, repo_type="dataset", local_dir=LOCAL_DIR)
+                hf_hub_download(
+                    repo_id=repo_id,
+                    filename=relpath_posix,
+                    repo_type="dataset",
+                    local_dir=LOCAL_DIR,
+                    **_revision_kwargs(repo_id),
+                )
                 continue
             upstream_url = _upstream_url(relpath_posix)
             if upstream_url is not None:
@@ -149,7 +215,7 @@ def _find_data_repo(relpath_posix: str, *, is_optional_file: bool = False) -> st
     errors: list[tuple[str, Exception]] = []
     for repo_id in DATA_REPO_IDS:
         try:
-            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset"):
+            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset", **_revision_kwargs(repo_id)):
                 return repo_id
         except Exception as exc:
             errors.append((repo_id, exc))
@@ -255,7 +321,13 @@ def _download_tree(relpath_posix: str) -> bool:
     for repo_id in DATA_REPO_IDS:
         try:
             entries = list(
-                hf_api.list_repo_tree(repo_id, path_in_repo=relpath_posix, repo_type="dataset", recursive=True)
+                hf_api.list_repo_tree(
+                    repo_id,
+                    path_in_repo=relpath_posix,
+                    repo_type="dataset",
+                    recursive=True,
+                    **_revision_kwargs(repo_id),
+                )
             )
         except Exception as exc:  # the folder is absent from this repo, or the repo is unreachable: try the next
             log.debug(f"{repo_id} has no folder {relpath_posix}: {exc}")
@@ -264,7 +336,9 @@ def _download_tree(relpath_posix: str) -> bool:
         if not files:
             continue
         for path in files:
-            hf_hub_download(repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR)
+            hf_hub_download(
+                repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR, **_revision_kwargs(repo_id)
+            )
         log.info(f"Folder {relpath_posix} ({len(files)} file(s)) downloaded from the HuggingFace dataset {repo_id}.")
         return True
     return False
@@ -285,6 +359,7 @@ def check_and_download_single(filepath: str):
     if local_exists:
         ## In this case, the runner has the file in their local machine.
         log.debug(f"File {filepath} found in local directory.")
+        _fetch_usd_composition(filepath)
         return
     else:
         ## In this case, we didn't find the file in the local directory, the circumstance is complicated.
@@ -342,6 +417,15 @@ def check_and_download_single(filepath: str):
                 "Please update the roboverse_data to the latest version, by running `cd roboverse_data && git pull`."
             )
 
+        ## A USD composes from the payloads / references next to it (``configuration/*.usd``), which nothing in the
+        ## file name announces: fetch its folder, so the stage opens with its bodies on a machine without ``pxr``.
+        if filepath.lower().endswith(_USD_SUFFIXES):
+            rel_dir = relpath_posix.rsplit("/", 1)[0] if "/" in relpath_posix else ""
+            if rel_dir and _download_tree(rel_dir) and os.path.exists(filepath):
+                _fetch_companions(filepath)
+                _fetch_usd_composition(filepath)
+                return
+
         ## Finally, download the file from the huggingface dataset.
         try:
             # Ensure the filename uses POSIX separators when requesting from HF hub
@@ -350,8 +434,12 @@ def check_and_download_single(filepath: str):
                 filename=relpath_posix,
                 repo_type="dataset",
                 local_dir=LOCAL_DIR,
+                **_revision_kwargs(repo_id),
             )
-            log.info(f"File {filepath} downloaded from the HuggingFace dataset {repo_id}.")
+            log.info(
+                f"File {filepath} downloaded from the HuggingFace dataset {repo_id}"
+                + (f" @ {HUB_REVISION}." if HUB_REVISION else ".")
+            )
         except Exception as e:
             raise e
         _fetch_companions(filepath)

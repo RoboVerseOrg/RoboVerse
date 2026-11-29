@@ -77,26 +77,59 @@ Patch releases: branch `release/vX.Y` from the tag, cherry-pick fixes, repeat st
 - Add a *trusted publisher* on the PyPI project: owner `RoboVerseOrg`, repository `RoboVerse`,
   workflow `release.yml`, environment `pypi`.
 - In the GitHub repo create the `pypi` environment (Settings → Environments), restricted to tags
-  `v*`, with required reviewers = the release managers. Until this exists the publish job is
-  skipped and the GitHub Release still happens.
+  `v*`, with required reviewers = the release managers, then set the repository variable
+  `PYPI_PUBLISH` to `true`. Until the variable is set the publish job is skipped (not failed) and the
+  GitHub Release says the wheels are attached only; once it is set, the Release is cut only after PyPI
+  accepted the upload.
+- Rehearse once with a pre-release tag (`v1.0.0rc1`): it exercises the version check, the CHANGELOG
+  guard, the build, the image publish (no `latest`) and the notes, and marks the Release a pre-release.
 
-## 6. Repository settings (applied through `gh api`; re-apply after any change)
+## 6. Repository settings (rulesets; re-apply after any change)
+
+`main` is protected by the ruleset "Protect main branch" (Settings → Rules → Rulesets). What it must
+require, so that a green merge means what the docs say it means:
+
+- status checks: `lint`, `tests`, `lock`, `metasim general (3.10)`, `metasim general (3.11)`,
+  `metasim general (3.12)`, `release-dry-run`, `pr-title`, `changelog`, `pre-commit.ci - pr`
+  (`task-contract` and `attribution` are path-filtered and cannot be required as they stand);
+  strict (the branch must be up to date);
+- a pull request before merging, squash only, conversation resolution required, linear history,
+  no deletion, no force push;
+- bypass: repository administrators only.
 
 ```bash
-gh api -X PUT repos/RoboVerseOrg/RoboVerse/branches/main/protection --input - <<'JSON'
-{
-  "required_status_checks": {"strict": true, "contexts": ["lint", "tests", "task-contract", "pr-title", "changelog"]},
-  "enforce_admins": false,
-  "required_pull_request_reviews": {"required_approving_review_count": 0, "dismiss_stale_reviews": true},
-  "restrictions": null,
-  "allow_force_pushes": false,
-  "allow_deletions": false,
-  "required_linear_history": true,
-  "required_conversation_resolution": true
-}
+gh api repos/RoboVerseOrg/RoboVerse/rulesets --jq '.[] | {id, name}'   # find the ruleset id
+gh api -X PUT repos/RoboVerseOrg/RoboVerse/rulesets/<id> --input - <<'JSON'
+{"name":"Protect main branch","target":"branch","enforcement":"active",
+ "conditions":{"ref_name":{"include":["~DEFAULT_BRANCH"],"exclude":[]}},
+ "rules":[{"type":"deletion"},{"type":"non_fast_forward"},{"type":"required_linear_history"},
+  {"type":"pull_request","parameters":{"required_approving_review_count":0,"dismiss_stale_reviews_on_push":true,
+   "require_code_owner_review":false,"require_last_push_approval":false,"required_review_thread_resolution":true,
+   "allowed_merge_methods":["squash"]}},
+  {"type":"required_status_checks","parameters":{"strict_required_status_checks_policy":true,"do_not_enforce_on_create":false,
+   "required_status_checks":[{"context":"lint"},{"context":"tests"},{"context":"lock"},{"context":"metasim general (3.10)"},
+    {"context":"metasim general (3.11)"},{"context":"metasim general (3.12)"},{"context":"release-dry-run"},
+    {"context":"pr-title"},{"context":"changelog"},{"context":"pre-commit.ci - pr","integration_id":68672}]}}]}
 JSON
-gh api -X PATCH repos/RoboVerseOrg/RoboVerse -f allow_squash_merge=true -f allow_merge_commit=false -f allow_rebase_merge=false -f delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=PR_BODY
+gh api -X PATCH repos/RoboVerseOrg/RoboVerse -F allow_squash_merge=true -F allow_merge_commit=false \
+  -F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE \
+  -f squash_merge_commit_message=PR_BODY
+# Actions: read-only default token, only the actions this repo uses, SHA pinning required
+gh api -X PUT repos/RoboVerseOrg/RoboVerse/actions/permissions/workflow -f default_workflow_permissions=read \
+  -F can_approve_pull_request_reviews=false
 ```
+
+Also under Settings → Code security: secret scanning, push protection, Dependabot security updates and
+private vulnerability reporting (SECURITY.md points at it) all on. The workflows reference every action by
+commit SHA with the version in a trailing comment; Dependabot keeps both current.
+
+Variables and secrets the release path reads: `PYPI_PUBLISH` (variable, `"true"` once the `pypi`
+environment with its trusted publisher exists, §5); `HF_TOKEN` (secret, the nightly gate's Hub downloads);
+`CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (docs deploy); `ISAACSIM_PYTHON` (variable, the
+self-hosted runner's Isaac Sim interpreter, default `/opt/isaacsim6/bin/python`); `VERIFY_OPEN_PR` (variable,
+`"true"` lets the weekly `verify-submissions` workflow open a pull request with the `VERIFIED.json` records it
+wrote, which also needs Settings → Actions → "Allow GitHub Actions to create and approve pull requests"; until
+then the records are an artifact of the run).
 
 ## 7. Package boundary
 

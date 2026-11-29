@@ -1,9 +1,10 @@
 # Benchmark Results
 
-The benchmark results RoboVerse stands behind are the ones produced by the protocol in
-[usage](usage.md): one evaluator, one result schema, task-macro success with Wilson intervals, scored per
-information-access tier. The current table is the methods x perspectives matrix in that page
-("Methods x perspectives: the first matrix"), reproducible with the commands listed there.
+The benchmark results RoboVerse stands behind are the ones produced by the protocol in the
+[benchmark page](overview.md): one evaluator, one result schema, task-macro success with Wilson intervals,
+scored per information-access tier. The one table is the generated [leaderboard](leaderboard.md), built
+from the result files under `results/`; a row is reproducible from its file, or it is listed as provisional
+and says why. Nothing on that page is typed by hand, and this page carries no second copy.
 
 ## Retired: the 2025 imitation-learning table
 

@@ -29,11 +29,39 @@ Use the ecosystem landing page at <a href="/roboverse/">/roboverse/</a> for Robo
 ::::{grid} 2
 :gutter: 3
 
+:::{grid-item-card} Evaluate a policy in ten minutes
+:link: start/evaluate_a_policy
+:link-type: doc
+
+Install, score the baselines, plug in your policy (in process or served), pick its access tier, submit a row.
+:::
+
+:::{grid-item-card} Benchmark
+:link: dataset_benchmark/benchmark/overview
+:link-type: doc
+
+What is scored and how: instances, success rules, access tiers, what a result file guarantees, how a row enters the leaderboard.
+:::
+
+:::{grid-item-card} Leaderboard
+:link: dataset_benchmark/benchmark/leaderboard
+:link-type: doc
+
+Generated from the committed result files: methods x tiers per suite, every row reproducible from its file.
+:::
+
+:::{grid-item-card} Add a task or a robot
+:link: start/add_a_task
+:link-type: doc
+
+Register a task, record its demos, pass the health gate; or bring a robot through the robot kit.
+:::
+
 :::{grid-item-card} Dataset & Benchmark
 :link: dataset_benchmark/index
 :link-type: doc
 
-Explore RoboVerse tasks, assets, robot configurations, and benchmark protocols.
+Tasks, assets, robot configurations and the suites.
 :::
 
 :::{grid-item-card} RoboVerse Learn
@@ -47,14 +75,14 @@ Train and evaluate policies with IL, RL, and VLA workflows.
 :link: /metasim/get_started/installation.html
 :link-type: url
 
-Install the simulator framework used by RoboVerse.
+Install the simulator framework used by RoboVerse, per backend.
 :::
 
 :::{grid-item-card} MetaSim Quick Start
 :link: /metasim/get_started/quick_start/index.html
 :link-type: url
 
-Create scenes and control robots through the standalone simulator docs.
+Create scenes and control robots through the simulator docs.
 :::
 
 ::::
@@ -136,20 +164,32 @@ If you find this work useful in your research, please consider citing:
 ```
 
 ```{toctree}
+:caption: Start here
+:maxdepth: 1
+:titlesonly:
+:hidden:
+
+Evaluate a policy in ten minutes <start/evaluate_a_policy>
+Add a task <start/add_a_task>
+Add a robot <start/add_a_robot>
+```
+
+```{toctree}
 :caption: Dataset & Benchmark
 :maxdepth: 2
 :titlesonly:
 :hidden:
 
 Tasks Overview <dataset_benchmark/tasks/overview>
-Task Descriptions <dataset_benchmark/tasks/descriptions>
-Task Groups <dataset_benchmark/tasks/task_groups>
+Task Inventory <dataset_benchmark/tasks/inventory>
 Robots <dataset_benchmark/dataset/robots>
 Objects <dataset_benchmark/dataset/objects>
 Scenes <dataset_benchmark/dataset/scenes>
-Benchmark Overview <dataset_benchmark/benchmark/overview>
-Benchmark Results <dataset_benchmark/benchmark/results>
+Benchmark <dataset_benchmark/benchmark/overview>
+Leaderboard <dataset_benchmark/benchmark/leaderboard>
 Benchmark Usage <dataset_benchmark/benchmark/usage>
+Policy Server Protocol <dataset_benchmark/benchmark/remote_protocol>
+Benchmark Results <dataset_benchmark/benchmark/results>
 LIBERO + LIBERO-plus Integration <dataset_benchmark/integrations/libero>
 ManiSkill Integration <dataset_benchmark/integrations/maniskill>
 mjlab Integration <dataset_benchmark/integrations/mjlab>
@@ -184,6 +224,7 @@ SAC <roboverse_learn/reinforcement_learning/sac>
 TD3 <roboverse_learn/reinforcement_learning/td3>
 SkillBlender <roboverse_learn/reinforcement_learning/skillblender_rl>
 Humanoid <roboverse_learn/reinforcement_learning/humanoid>
+BeyondMimic (retired) <roboverse_learn/reinforcement_learning/beyondmimic>
 ```
 
 ```{toctree}

@@ -21,6 +21,19 @@ PromptSplit = Literal["canonical", "train", "heldout"]
 PROMPT_SPLITS: tuple[str, ...] = ("canonical", "train", "heldout")
 DEFAULT_EPISODES = 10
 
+PROTOCOL_REVISION = 2
+"""Revision of the evaluator semantics a protocol dict stands for, written into every result as ``protocol.revision``.
+
+The same protocol fields can mean different experiments when the rules that turn them into episodes change, so the
+rules carry a number and two results are only pooled (:func:`metasim.bench.result.result_key`) when it agrees:
+
+1. instances were drawn round-robin starting at ``seed`` (a protocol dict without ``revision`` is this one);
+2. episode ``i`` always runs ``pool[i % len(pool)]``; the seed drives randomness only and cannot choose instances.
+
+A protocol of an older revision can be read (results stay loadable and comparable among themselves) but not run.
+"""
+KNOWN_REVISIONS: tuple[int, ...] = (1, 2)
+
 
 @dataclass(frozen=True)
 class EvalProtocol:
@@ -37,8 +50,12 @@ class EvalProtocol:
         max_episode_steps: Cap on the episode length enforced by the evaluator; ``None`` leaves it to
             the task's own ``max_episode_steps`` / ``_time_out``. A cap shorter than the task's makes
             the evaluator end the episode as a time-out.
-        seed: Base seed; episode ``i`` uses ``seed + i``, so two runs of the same protocol on the
-            same task draw the same instances in the same order.
+        seed: Base seed; episode ``i`` uses ``seed + i`` for the simulator's randomness. Which instance an
+            episode runs is fixed by its position (``pool[i % len(pool)]``), so a seed cannot pick instances
+            and two runs of the same protocol on the same task run the same instances in the same order.
+        revision: Which evaluator rules the protocol was run under (:data:`PROTOCOL_REVISION`); results of
+            different revisions are not pooled. Set automatically; only a protocol read back from an older
+            result carries another value.
         instances: Explicit instance indices into the task's pool, one per episode (overrides the
             round-robin draw and ``episodes`` must equal its length when both are given).
         name: Free label written into the result (e.g. ``"libero-50x3"``).
@@ -70,14 +87,29 @@ class EvalProtocol:
     access: AccessProfile = field(default_factory=AccessProfile)
     """The information-access tier the policy is evaluated under (:mod:`metasim.bench.access`); the default is
     today's unrestricted evaluation. Enforced where the harness can (observation, wall time), recorded always."""
+    revision: int = PROTOCOL_REVISION
 
     def __post_init__(self) -> None:
         if isinstance(self.access, dict):
             object.__setattr__(self, "access", AccessProfile.from_dict(self.access))
         if not isinstance(self.access, AccessProfile):
             raise ValueError(f"access must be an AccessProfile, got {type(self.access).__name__}")
+        if (
+            isinstance(self.revision, bool)
+            or not isinstance(self.revision, int)
+            or self.revision not in KNOWN_REVISIONS
+        ):
+            raise ValueError(
+                f"protocol revision {self.revision!r} is unknown to this MetaSim (it knows {list(KNOWN_REVISIONS)}); "
+                "the result was written by a newer release, read it with that release"
+            )
         if self.success_rule not in SUCCESS_RULES:
             raise ValueError(f"success_rule must be one of {SUCCESS_RULES}, got {self.success_rule!r}")
+        if self.hold_steps != 1 and self.success_rule != "held":
+            raise ValueError(
+                f"hold_steps={self.hold_steps} only applies to success_rule='held' (got {self.success_rule!r}); "
+                "the other rules ignore it, and two protocols that differ only there would not be pooled"
+            )
         if self.prompt_split not in PROMPT_SPLITS:
             raise ValueError(f"prompt_split must be one of {PROMPT_SPLITS}, got {self.prompt_split!r}")
         if self.demo_budget_factor is not None:
@@ -131,8 +163,9 @@ class EvalProtocol:
 
     @classmethod
     def from_dict(cls, data: dict) -> EvalProtocol:
-        """Inverse of :meth:`to_dict`."""
+        """Inverse of :meth:`to_dict`; a dict written before protocols carried a ``revision`` is revision 1."""
         kwargs = dict(data)
+        kwargs.setdefault("revision", 1)
         if kwargs.get("instances") is not None:
             kwargs["instances"] = tuple(kwargs["instances"])
         if isinstance(kwargs.get("access"), dict):

@@ -397,7 +397,7 @@ def pick(name: str, arm: ArmModel, *, lift: float = 0.2) -> list[Skill]:
         MoveTo(above(name), arm.gripper_open, name="reach_above"),
         MoveTo(at(name), arm.gripper_open, speed=0.02, name="descend"),
         Gripper(arm.gripper_closed, name="close"),
-        MoveTo(_offset_current(0.0, 0.0, lift), arm.gripper_closed, name="lift"),
+        MoveTo(offset_current(0.0, 0.0, lift, arm), arm.gripper_closed, name="lift"),
     ]
 
 
@@ -407,7 +407,7 @@ def place_on(name: str, arm: ArmModel, *, clearance: float = 0.045, hover: float
         MoveTo(above(name, hover), arm.gripper_closed, name="carry"),
         MoveTo(above(name, clearance), arm.gripper_closed, speed=0.02, name="lower"),
         Gripper(arm.gripper_open, name="release"),
-        MoveTo(_offset_current(0.0, 0.0, 0.1), arm.gripper_open, name="retreat"),
+        MoveTo(offset_current(0.0, 0.0, 0.1, arm), arm.gripper_open, name="retreat"),
     ]
 
 
@@ -484,27 +484,20 @@ def stand_upright(name: str, arm: ArmModel, *, length: float, width: float, gras
         Gripper(arm.gripper_closed, steps=25, name="settle"),
         MoveTo(set_down, arm.gripper_closed, speed=0.01, tol=0.004, max_steps=120, name="set_down"),
         Gripper(arm.gripper_open, steps=25, name="release"),
-        MoveTo(_offset_current(0.0, 0.0, 0.12), arm.gripper_open, name="retreat"),
+        MoveTo(offset_current(0.0, 0.0, 0.12, arm), arm.gripper_open, name="retreat"),
     ]
 
 
-def _offset_current(dx: float, dy: float, dz: float) -> PoseFn:
+def offset_current(dx: float, dy: float, dz: float, arm: ArmModel) -> PoseFn:
     """The tool's current pose shifted by ``(dx, dy, dz)`` in the world, orientation kept."""
 
     def fn(view: EnvView):
-        arm = _CURRENT_ARM.get(view.robot)
-        if arm is None:
-            raise RuntimeError("offset targets need the arm model (ScriptedPolicy sets it)")
         q = np.array([view.q[j] for j in arm.arm_joints])
         pos_b, rot_b = arm.fk(q)
         pos, rot = view.base_to_world(pos_b, rot_b)
         return pos + np.array([dx, dy, dz]), rot
 
     return fn
-
-
-_CURRENT_ARM: dict[str, ArmModel] = {}
-"""Robot name -> arm model of the running policy, for relative targets built before the arm existed."""
 
 
 PlanFn = Callable[[EnvView, ArmModel], list[Skill]]
@@ -520,16 +513,39 @@ TABLETOP_PLANS: dict[str, PlanFn] = {
 
 
 def plan_for(task: str) -> PlanFn:
-    """The plan registered for ``task`` (a registry name such as ``pick_cube`` or a class name such as ``PickCubeTask``)."""
-    key = task.lower()
+    """The plan registered for ``task``: a registry name (``pick_cube``) or its class name (``PickCubeTask``), exactly.
+
+    A loose match (any name ending in ``pushcube``) would hand a variant task the wrong plan without a word;
+    an unknown task is an error and ``ScriptedPolicy(task=...)`` names the plan to use.
+    """
+    key = task.lower().rsplit(".", 1)[-1]  # a package-qualified registry name: the task is the last component
     for suffix in ("task", "cfg", "env"):
         if key.endswith(suffix):
             key = key[: -len(suffix)]
-    key = key.replace("_", "").replace(".", "")
+    key = key.replace("_", "")
     for name, plan in TABLETOP_PLANS.items():
-        if name.replace("_", "") == key or key.endswith(name.replace("_", "")):
+        if name.replace("_", "") == key:
             return plan
     raise KeyError(f"no scripted plan for task {task!r}; plans: {sorted(TABLETOP_PLANS)}")
+
+
+def robot_cfg_from_context(ctx: PolicyContext, policy: str) -> Any:
+    """The one robot config a skills policy drives: from the scenario in ``ctx.extras``, else by name from ``ctx.robots``.
+
+    A served policy gets no scenario (``extras`` does not cross the wire), so the config is looked up from the
+    robot name the context carries, which is how the VLA adapter does it.
+    """
+    scenario = ctx.extras.get("scenario") if isinstance(ctx.extras, dict) else None
+    robots = list(getattr(scenario, "robots", []) or [])
+    if robots:
+        if len(robots) != 1:
+            raise ValueError(f"{policy} drives one robot; the scenario has {len(robots)}")
+        return robots[0]
+    if len(ctx.robots) != 1:
+        raise ValueError(f"{policy} drives one robot; the context names {list(ctx.robots)}")
+    from metasim.utils.setup_util import get_robot
+
+    return get_robot(ctx.robots[0])
 
 
 # ------------------------------------------------------------------------------------------- the policy
@@ -598,7 +614,7 @@ class ScriptedPolicy:
     name = "scripted"
     family = "scripted"
 
-    def __init__(self, task: str | None = None, tcp_offset: Vec3 = (0.0, 0.0, 0.10312)) -> None:
+    def __init__(self, *, task: str | None = None, tcp_offset: Vec3 = (0.0, 0.0, 0.10312)) -> None:
         self._task = task
         self._tcp = tuple(float(v) for v in tcp_offset)
         self._arm: ArmModel | None = None
@@ -610,13 +626,9 @@ class ScriptedPolicy:
     def _setup(self, ctx: PolicyContext) -> None:
         if self._arm is not None:
             return
-        scenario = ctx.extras.get("scenario")
-        robots = list(getattr(scenario, "robots", []) or [])
-        if len(robots) != 1:
-            raise ValueError(f"ScriptedPolicy drives one robot; the scenario has {len(robots)}")
-        self._robot = robots[0].name
-        self._arm = ArmModel(robots[0], tcp_offset=self._tcp)
-        _CURRENT_ARM[self._robot] = self._arm
+        robot_cfg = robot_cfg_from_context(ctx, "ScriptedPolicy")
+        self._robot = robot_cfg.name
+        self._arm = ArmModel(robot_cfg, tcp_offset=self._tcp)
         joints = ctx.action_joint_names[self._robot]
         if list(joints) != self._arm.joint_names:
             raise ValueError(f"action joint order {joints} differs from the robot config's {self._arm.joint_names}")

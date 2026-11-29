@@ -233,9 +233,24 @@
      "default": true,
      "kind": "KEYWORD_ONLY",
      "name": "task_name"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "on_observation"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "allow_default_instances"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "max_policy_errors"
     }
    ],
-   "signature": "(env, policy: 'Policy', protocol: 'EvalProtocol', *, policy_info: 'dict[str, Any] | None' = None, on_episode: 'Callable[[EpisodeResult], None] | None' = None, task_name: 'str | None' = None) -> 'BenchmarkResult'"
+   "signature": "(env, policy: 'Policy', protocol: 'EvalProtocol', *, policy_info: 'dict[str, Any] | None' = None, on_episode: 'Callable[[EpisodeResult], None] | None' = None, task_name: 'str | None' = None, on_observation: 'Callable[[Any, dict[int, int]], None] | None' = None, allow_default_instances: 'bool' = False, max_policy_errors: 'int' = 3) -> 'BenchmarkResult'"
   }
  },
  "metasim.bench.instances": {
@@ -331,6 +346,17 @@
    ],
    "signature": "(pool: 'list[TaskInstance]', *, factor: 'float', quantile: 'float' = 0.75) -> 'int | None'"
   },
+  "expects_instances": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "env"
+    }
+   ],
+   "signature": "(env) -> 'bool'"
+  },
   "hash_state": {
    "kind": "function",
    "params": [
@@ -378,6 +404,33 @@
     }
    ],
    "signature": "(pool: 'list[TaskInstance]', protocol: 'EvalProtocol', *, prompts: 'PromptBank | None' = None, task: 'str' = '') -> 'list[TaskInstance]'"
+  },
+  "pool_fingerprint": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "pool"
+    }
+   ],
+   "signature": "(pool: 'list[TaskInstance]') -> 'str | None'"
+  },
+  "validate_instances": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "env"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "instances"
+    }
+   ],
+   "signature": "(env, instances: 'list[TaskInstance]') -> 'list[str]'"
   }
  },
  "metasim.bench.policy": {
@@ -623,6 +676,13 @@
      "signature": "<property>"
     }
    }
+  },
+  "PolicyError": {
+   "bases": [
+    "RuntimeError"
+   ],
+   "kind": "class",
+   "methods": {}
   },
   "RandomPolicy": {
    "attributes": {
@@ -922,6 +982,7 @@
     "max_episode_steps": "NoneType",
     "name": "str",
     "prompt_split": "str",
+    "revision": "int",
     "seed": "int",
     "success_rule": "str"
    },
@@ -937,7 +998,8 @@
     "demo_budget_factor",
     "demo_budget_quantile",
     "prompt_split",
-    "access"
+    "access",
+    "revision"
    ],
    "kind": "class",
    "methods": {
@@ -1002,9 +1064,14 @@
        "default": true,
        "kind": "POSITIONAL_OR_KEYWORD",
        "name": "access"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "revision"
       }
      ],
-     "signature": "(self, episodes: 'int | None' = None, success_rule: 'SuccessRule' = 'first', hold_steps: 'int' = 1, max_episode_steps: 'int | None' = None, seed: 'int' = 0, instances: 'tuple[int, ...] | None' = None, name: 'str' = 'default', demo_budget_factor: 'float | None' = None, demo_budget_quantile: 'float' = 0.75, prompt_split: 'PromptSplit' = 'canonical', access: 'AccessProfile' = <factory>) -> None"
+     "signature": "(self, episodes: 'int | None' = None, success_rule: 'SuccessRule' = 'first', hold_steps: 'int' = 1, max_episode_steps: 'int | None' = None, seed: 'int' = 0, instances: 'tuple[int, ...] | None' = None, name: 'str' = 'default', demo_budget_factor: 'float | None' = None, demo_budget_quantile: 'float' = 0.75, prompt_split: 'PromptSplit' = 'canonical', access: 'AccessProfile' = <factory>, revision: 'int' = 2) -> None"
     },
     "episode_success": {
      "params": [
@@ -1050,6 +1117,102 @@
   }
  },
  "metasim.bench.remote": {
+  "ConformanceReport": {
+   "bases": [],
+   "fields": [
+    "url",
+    "rows",
+    "metadata"
+   ],
+   "kind": "class",
+   "methods": {
+    "__init__": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "url"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "rows"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "metadata"
+      }
+     ],
+     "signature": "(self, url: 'str', rows: 'list[ConformanceRow]' = <factory>, metadata: 'dict[str, Any]' = <factory>) -> None"
+    },
+    "ok": {
+     "params": null,
+     "signature": "<property>"
+    },
+    "table": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      }
+     ],
+     "signature": "(self) -> 'str'"
+    },
+    "to_dict": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      }
+     ],
+     "signature": "(self) -> 'dict[str, Any]'"
+    }
+   }
+  },
+  "ConformanceRow": {
+   "bases": [],
+   "fields": [
+    "check",
+    "ok",
+    "detail"
+   ],
+   "kind": "class",
+   "methods": {
+    "__init__": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "check"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "ok"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "detail"
+      }
+     ],
+     "signature": "(self, check: 'str', ok: 'bool', detail: 'str') -> None"
+    }
+   }
+  },
   "ObsTree": {
    "bases": [
     "dict"
@@ -1092,9 +1255,14 @@
        "default": true,
        "kind": "KEYWORD_ONLY",
        "name": "metadata"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "token"
       }
      ],
-     "signature": "(self, policy: 'Policy', *, host: 'str' = '127.0.0.1', port: 'int' = 8000, device: 'str' = 'cpu', metadata: 'dict[str, Any] | None' = None) -> 'None'"
+     "signature": "(self, policy: 'Policy', *, host: 'str' = '127.0.0.1', port: 'int' = 8000, device: 'str' = 'cpu', metadata: 'dict[str, Any] | None' = None, token: 'str | None' = None) -> 'None'"
     },
     "handle_act": {
      "params": [
@@ -1109,7 +1277,7 @@
        "name": "body"
       }
      ],
-     "signature": "(self, body: 'bytes') -> 'dict[str, Any]'"
+     "signature": "(self, body: 'bytes | dict[str, np.ndarray]') -> 'dict[str, Any]'"
     },
     "handle_reset": {
      "params": [
@@ -1152,6 +1320,14 @@
     }
    }
   },
+  "PolicyUnreachable": {
+   "bases": [
+    "PolicyError",
+    "ConnectionError"
+   ],
+   "kind": "class",
+   "methods": {}
+  },
   "RemotePolicy": {
    "bases": [],
    "kind": "class",
@@ -1192,9 +1368,14 @@
        "default": true,
        "kind": "KEYWORD_ONLY",
        "name": "retry_wait_s"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "token"
       }
      ],
-     "signature": "(self, url: 'str', *, required_metadata: 'dict[str, Any] | None' = None, obs_keys: 'tuple[str, ...] | list[str] | None' = None, timeout: 'float' = 180.0, retries: 'int' = 3, retry_wait_s: 'float' = 2.0) -> 'None'"
+     "signature": "(self, url: 'str', *, required_metadata: 'dict[str, Any] | None' = None, obs_keys: 'tuple[str, ...] | list[str] | None' = None, timeout: 'float' = 180.0, retries: 'int' = 3, retry_wait_s: 'float' = 2.0, token: 'str | None' = None) -> 'None'"
     },
     "act": {
      "params": [
@@ -1240,6 +1421,16 @@
       }
      ],
      "signature": "(self, env_ids: 'list[int]', instances: 'list[TaskInstance]', ctx: 'PolicyContext') -> 'None'"
+    },
+    "usage": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      }
+     ],
+     "signature": "(self) -> 'dict[str, float]'"
     }
    }
   },
@@ -1258,6 +1449,37 @@
     }
    ],
    "signature": "(actions: 'Any', ctx: 'PolicyContext') -> 'np.ndarray'"
+  },
+  "conformance": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "url"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "num_envs"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "robot_cfg"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "action_dim"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "timeout"
+    }
+   ],
+   "signature": "(url: 'str', *, num_envs: 'int' = 2, robot_cfg: 'Any' = None, action_dim: 'int' = 7, timeout: 'float' = 60.0) -> 'ConformanceReport'"
   },
   "flatten_observation": {
    "kind": "function",
@@ -1279,6 +1501,48 @@
     }
    ],
    "signature": "(obs: 'Any', prefix: 'str' = 'obs', keys: 'tuple[str, ...] | None' = None) -> 'dict[str, np.ndarray]'"
+  },
+  "synthetic_context": {
+   "kind": "function",
+   "params": [
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "num_envs"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "robot_cfg"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "action_dim"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "task"
+    }
+   ],
+   "signature": "(*, num_envs: 'int' = 2, robot_cfg: 'Any' = None, action_dim: 'int' = 7, task: 'str' = 'conformance') -> 'PolicyContext'"
+  },
+  "synthetic_observation": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "ctx"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "image_hw"
+    }
+   ],
+   "signature": "(ctx: 'PolicyContext', *, image_hw: 'tuple[int, int]' = (64, 64)) -> 'dict[str, np.ndarray]'"
   },
   "unflatten_observation": {
    "kind": "function",
@@ -1467,6 +1731,8 @@
    "attributes": {
     "first_success_step": "NoneType",
     "over_budget": "NoneType",
+    "policy_error": "NoneType",
+    "policy_time_s": "NoneType",
     "prompt": "NoneType",
     "prompt_variant": "NoneType",
     "wall_time_s": "NoneType"
@@ -1487,7 +1753,9 @@
     "prompt",
     "prompt_variant",
     "wall_time_s",
-    "over_budget"
+    "over_budget",
+    "policy_time_s",
+    "policy_error"
    ],
    "kind": "class",
    "methods": {
@@ -1572,11 +1840,75 @@
        "default": true,
        "kind": "POSITIONAL_OR_KEYWORD",
        "name": "over_budget"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "policy_time_s"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "policy_error"
       }
      ],
-     "signature": "(self, index: 'int', env_id: 'int', instance_index: 'int', instance_id: 'str', seed: 'int', success: 'bool', steps: 'int', terminated: 'bool', time_out: 'bool', return_sum: 'float', first_success_step: 'int | None' = None, prompt: 'str | None' = None, prompt_variant: 'str | None' = None, wall_time_s: 'float | None' = None, over_budget: 'bool | None' = None) -> None"
+     "signature": "(self, index: 'int', env_id: 'int', instance_index: 'int', instance_id: 'str', seed: 'int', success: 'bool', steps: 'int', terminated: 'bool', time_out: 'bool', return_sum: 'float | None', first_success_step: 'int | None' = None, prompt: 'str | None' = None, prompt_variant: 'str | None' = None, wall_time_s: 'float | None' = None, over_budget: 'bool | None' = None, policy_time_s: 'float | None' = None, policy_error: 'str | None' = None) -> None"
     }
    }
+  },
+  "escape_cell": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "text"
+    }
+   ],
+   "signature": "(text: 'Any') -> 'str'"
+  },
+  "matrix": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "results"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "tasks"
+    }
+   ],
+   "signature": "(results: 'list[BenchmarkResult]', *, tasks: 'Sequence[str] | None' = None) -> 'str'"
+  },
+  "matrix_cells": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "results"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "tasks"
+    }
+   ],
+   "signature": "(results: 'list[BenchmarkResult]', *, tasks: 'Sequence[str] | None' = None) -> 'dict[str, Any]'"
+  },
+  "policy_identity": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "policy"
+    }
+   ],
+   "signature": "(policy: 'dict[str, Any]') -> 'tuple[str, str | None]'"
   },
   "result_key": {
    "kind": "function",
@@ -1600,6 +1932,33 @@
    ],
    "signature": "(results: 'list[BenchmarkResult]') -> 'str'"
   },
+  "summarize_episodes": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "episodes"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "success_defined"
+    }
+   ],
+   "signature": "(episodes: 'list[EpisodeResult]', *, success_defined: 'bool' = True) -> 'dict[str, Any]'"
+  },
+  "summarize_rows": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "results"
+    }
+   ],
+   "signature": "(results: 'list[BenchmarkResult]') -> 'list[dict[str, Any]]'"
+  },
   "validate_result": {
    "kind": "function",
    "params": [
@@ -1607,9 +1966,14 @@
      "default": false,
      "kind": "POSITIONAL_OR_KEYWORD",
      "name": "data"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "require_provenance"
     }
    ],
-   "signature": "(data: 'dict[str, Any]') -> 'None'"
+   "signature": "(data: 'dict[str, Any]', *, require_provenance: 'bool' = False) -> 'None'"
   },
   "wilson_interval": {
    "kind": "function",
@@ -1637,6 +2001,7 @@
   "BenchmarkSuite": {
    "attributes": {
     "description": "str",
+    "manifest": "NoneType",
     "simulator": "NoneType"
    },
    "bases": [],
@@ -1645,7 +2010,8 @@
     "splits",
     "protocol",
     "simulator",
-    "description"
+    "description",
+    "manifest"
    ],
    "kind": "class",
    "methods": {
@@ -1680,9 +2046,14 @@
        "default": true,
        "kind": "POSITIONAL_OR_KEYWORD",
        "name": "description"
+      },
+      {
+       "default": true,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "manifest"
       }
      ],
-     "signature": "(self, name: 'str', splits: 'Mapping[str, tuple[SuiteTask | str, ...]]', protocol: 'EvalProtocol' = <factory>, simulator: 'str | None' = None, description: 'str' = '') -> None"
+     "signature": "(self, name: 'str', splits: 'Mapping[str, tuple[SuiteTask | str, ...]]', protocol: 'EvalProtocol' = <factory>, simulator: 'str | None' = None, description: 'str' = '', manifest: 'Mapping[str, Any] | None' = None) -> None"
     },
     "entries": {
      "params": [
@@ -1778,6 +2149,22 @@
    "params": [],
    "signature": "() -> 'list[str]'"
   },
+  "manifest_problems": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "result"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "suite"
+    }
+   ],
+   "signature": "(result: 'BenchmarkResult', suite: 'BenchmarkSuite') -> 'list[str]'"
+  },
   "register_suite": {
    "kind": "function",
    "params": [
@@ -1788,6 +2175,22 @@
     }
    ],
    "signature": "(suite: 'BenchmarkSuite') -> 'BenchmarkSuite'"
+  },
+  "submission_problems": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "result"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "suite"
+    }
+   ],
+   "signature": "(result: 'BenchmarkResult', suite: 'BenchmarkSuite') -> 'list[str]'"
   },
   "suite_report": {
    "kind": "function",
@@ -1825,6 +2228,135 @@
     }
    ],
    "signature": "(report: 'dict[str, Any]') -> 'str'"
+  }
+ },
+ "metasim.bench.video": {
+  "EpisodeVideoRecorder": {
+   "bases": [],
+   "kind": "class",
+   "methods": {
+    "__init__": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "out_dir"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "stem"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "camera"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "fps"
+      },
+      {
+       "default": true,
+       "kind": "KEYWORD_ONLY",
+       "name": "max_episodes"
+      }
+     ],
+     "signature": "(self, out_dir: 'str | os.PathLike', *, stem: 'str' = 'episode', camera: 'str | None' = None, fps: 'int' = 30, max_episodes: 'int | None' = None) -> 'None'"
+    },
+    "on_episode": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "episode"
+      }
+     ],
+     "signature": "(self, episode: 'Any') -> 'None'"
+    },
+    "on_observation": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "obs"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "running"
+      }
+     ],
+     "signature": "(self, obs: 'Any', running: 'dict[int, int]') -> 'None'"
+    },
+    "summary": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      }
+     ],
+     "signature": "(self) -> 'dict[str, Any]'"
+    },
+    "write": {
+     "params": [
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "self"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "path"
+      },
+      {
+       "default": false,
+       "kind": "POSITIONAL_OR_KEYWORD",
+       "name": "frames"
+      }
+     ],
+     "signature": "(self, path: 'str', frames: 'list[np.ndarray]') -> 'None'"
+    }
+   }
+  },
+  "frame_from_observation": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "obs"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "camera"
+    },
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "env_id"
+    }
+   ],
+   "signature": "(obs: 'Any', camera: 'str', env_id: 'int') -> 'np.ndarray'"
   }
  },
  "metasim.constants": {
@@ -10583,6 +11115,17 @@
     }
    ],
    "signature": "(sim: 'SimType')"
+  },
+  "list_robots": {
+   "kind": "function",
+   "params": [
+    {
+     "default": true,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "packages"
+    }
+   ],
+   "signature": "(packages: 'list[str] | None' = None) -> 'dict[str, str]'"
   }
  },
  "metasim.utils.site_util": {

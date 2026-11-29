@@ -32,7 +32,7 @@ jobs:
     timeout-minutes: 720
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: aws --version
       ############# Prebuild ############
       - name: pre_build
@@ -427,13 +427,13 @@ jobs:
           PR_NUMBER: ${{ github.event.pull_request.number }}
         run: |
            set -euo pipefail
-           echo "Checking if .github/workflows/premerge-ci.yml is modified in PR #$PR_NUMBER..."
+           echo "Checking if .github/workflows/metasim-premerge.yml is modified in PR #$PR_NUMBER..."
            CHANGES=$(gh pr diff "$PR_NUMBER" --name-only -R ${{ github.repository }})
 
-           if echo "$CHANGES" | grep -q "^.github/workflows/premerge-ci.yml$"; then
+           if echo "$CHANGES" | grep -q "^.github/workflows/metasim-premerge.yml$"; then
              echo "❌ Critical workflow modification detected!"
              echo "For security reasons, this workflow file cannot be modified via Pull Request."
-             echo "Please revert changes to .github/workflows/premerge-ci.yml to pass this check."
+             echo "Please revert changes to .github/workflows/metasim-premerge.yml to pass this check."
              exit 1
            fi
 

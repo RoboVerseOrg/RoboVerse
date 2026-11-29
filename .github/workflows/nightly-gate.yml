@@ -1,0 +1,100 @@
+# The nightly task gate: the replay baseline, the hold-policy floor and the determinism check on every
+# registered task, on the backends the release stands behind, plus the robot sweep. A task that is red here
+# two nights in a row is unregistered by the next PR (roboverse_pack/tasks/RETIRED_TASKS.md).
+#
+# Two lanes. MuJoCo runs on a hosted runner inside the evaluation image built from this checkout (the same
+# environment a submitter's result comes from); Isaac Sim needs the self-hosted GPU runner (labels:
+# self-hosted, gpu, roboverse). Each lane uploads its report, writes it to the run summary, and on a red
+# night opens (or comments on) the tracking issue, so a failure never sits unseen in the Actions tab.
+name: nightly-gate
+
+on:
+  schedule:
+    - cron: "15 3 * * *"
+  workflow_dispatch:
+    inputs:
+      sim:
+        description: backend (mujoco, isaacsim, both)
+        default: mujoco
+
+permissions:
+  contents: read
+
+jobs:
+  mujoco:
+    if: ${{ github.event_name == 'schedule' || inputs.sim == 'mujoco' || inputs.sim == 'both' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build the evaluation image from this checkout
+        run: docker build -t roboverse-eval:gate -f docker/eval/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" .
+      - name: Restore the asset cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: roboverse_data
+          key: roboverse-data-${{ hashFiles('roboverse_pack/tasks/**/*.py', 'roboverse_pack/robots/**/*.py') }}
+          restore-keys: roboverse-data-
+      - name: Run the gate inside the image
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          mkdir -p roboverse_data gate_out/mujoco
+          docker run --rm -v "$PWD:/work" -w /work -e HF_TOKEN -e ROBOVERSE_GATE_PYTHON=python \
+            --entrypoint bash roboverse-eval:gate tools/gate/nightly.sh mujoco gate_out/mujoco
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()  # the gate exits 1 when a task fails; that is exactly when the report matters
+        with:
+          name: gate-mujoco
+          path: gate_out/mujoco/
+          if-no-files-found: error
+      - name: Summary
+        if: always()
+        run: |
+          cat gate_out/mujoco/health.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f gate_out/mujoco/robots/robots.md ]; then
+            { echo; echo "## Robot sweep (mujoco)"; cat gate_out/mujoco/robots/robots.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Open or update the tracking issue on a red night
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/gate/report_failure.sh mujoco gate_out/mujoco
+
+  isaacsim:
+    if: ${{ github.event_name == 'schedule' || inputs.sim == 'isaacsim' || inputs.sim == 'both' }}
+    runs-on: [self-hosted, gpu, roboverse]
+    timeout-minutes: 300
+    permissions:
+      contents: read
+      issues: write
+    env:
+      # the self-hosted runner's Isaac Sim 6 interpreter (tools/install/isaacsim6.sh); the script fails fast
+      # with the path it looked for when this is not an executable
+      ROBOVERSE_GATE_PYTHON: ${{ vars.ISAACSIM_PYTHON || '/opt/isaacsim6/bin/python' }}
+      HF_TOKEN: ${{ secrets.HF_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Run the gate
+        run: tools/gate/nightly.sh isaacsim gate_out/isaacsim
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: gate-isaacsim
+          path: gate_out/isaacsim/
+          if-no-files-found: error
+      - name: Summary
+        if: always()
+        run: |
+          cat gate_out/isaacsim/health.md >> "$GITHUB_STEP_SUMMARY"
+          if [ -f gate_out/isaacsim/robots/robots.md ]; then
+            { echo; echo "## Robot sweep (isaacsim)"; cat gate_out/isaacsim/robots/robots.md; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Open or update the tracking issue on a red night
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/gate/report_failure.sh isaacsim gate_out/isaacsim

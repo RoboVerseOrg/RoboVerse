@@ -28,9 +28,9 @@ python -m metasim bench run --task stack_cube --sim mujoco --robot franka \
 python -m metasim bench run --task stack_cube --sim mujoco --policy my_pkg.eval:MyPolicy \
     --checkpoint ckpt/policy.pt --policy-arg device=cuda --episodes 50 --seed 0
 
-# pool result files into a leaderboard table; check files against the schema
+# pool result files into a leaderboard table; check files (or a whole submission directory) against the schema
 python -m metasim bench summarize results/
-python -m metasim bench validate results/*.json
+python -m metasim bench validate results/tabletop-mujoco/2026-11-28-il-ddpm-dit
 ```
 
 `bench run` builds the task from its registry name, applies `--sim`, `--robot`, `--num-envs`
@@ -96,14 +96,18 @@ python -m metasim bench health --sim mujoco --task stack_cube --task pick_cube  
 
 | status | meaning |
 |---|---|
-| `ok` / `low` | replay success at / below `--threshold` |
+| `ok` / `low` | replay success at / below `--threshold` (a `low` row names the failed episodes and the result file) |
+| `unreliable` | `--floor`: the hold policy (doing nothing) also "succeeds"; the success check is broken |
+| `flaky` | `--repeat N`: two replays of the same instances disagree; the task is not deterministic on this backend |
+| `invalid` | an initial state puts a robot joint outside its limits; every consumer resolves it differently |
 | `undefined` | the task declares no success signal |
 | `unsupported` | the task does not run on `--sim` (`supported_simulators`) or has no class-level scenario |
-| `no-demos` | no demo file (skipped in the default sweep, reported for an explicit `--task`) |
+| `no-demos` | no demo file, or one that could not be read (skipped in the default sweep, reported for an explicit `--task`) |
 | `error` | construction or evaluation raised; the first line of the error is the detail |
 
 It writes the ordinary result files, `health.json` and `health.md` to `--out-dir` and exits 1 when any
-task is `low` or `error`, so it can guard a release.
+task is `low`, `unreliable`, `flaky`, `invalid` or `error`, so it can guard a release. The nightly gate runs
+it with `--floor --repeat 2` on every registered task (`tools/gate/nightly.sh`).
 
 ## Suites
 
@@ -138,11 +142,17 @@ register_suite(BenchmarkSuite(
 ))
 ```
 
-| suite | backend | splits | tasks | replay baseline (3 episodes per task, 2026-10-26) |
-|---|---|---|---|---|
-| `tabletop-mujoco` | MuJoCo | `core` | pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright | task-macro 0.933 (pick_cube 2/3: its demo 0 fails on MuJoCo) |
+| suite | backend | splits | tasks |
+|---|---|---|---|
+| `tabletop-mujoco` | MuJoCo | `core` | pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright |
 
-Only tasks whose demos replay on the suite's backend belong in a suite. `bench health` is the gate.
+The replay ceiling of every suite task on its backend is a row of the [leaderboard](leaderboard.md), from
+the committed result files; this page keeps no copy of it.
+
+Only tasks whose demos replay on the suite's backend belong in a suite. `bench health` is the gate. A suite
+also freezes the bytes it is scored on: `roboverse_pack/suites/manifests/<suite>.json` lists every asset and
+demo file with its sha256 and the Hub revision (`tools/assets/freeze_suite_manifest.py --suite <name>`);
+`bench suite run` pins downloads to it and refuses a run on other bytes unless `--allow-unpinned-assets`.
 In `tabletop-mujoco` the demo budget tightens push_cube (216 steps), pull_cube (237) and
 lift_peg_upright (534). pick_cube and stack_cube keep their 250-step time-out, because their recorded
 demos run that long even when the task is solved by about step 120. Every task in the suite has a
@@ -194,6 +204,77 @@ adapter is expected to honour, and a served policy reads them from `PolicyContex
 scores a result only under its own tier (`bench suite run --access` and `bench suite report --access`
 set it for the whole suite); `bench summarize` shows the tier of every row.
 
+## Suites on Isaac Sim
+
+Isaac Sim boots once per process and ends the process in `close()`, so the tasks of a suite cannot share one
+interpreter there. `bench suite run --isolate auto` (the default) scores each task in a child `bench run`
+on such backends and collects the result files; `--isolate always` does the same on any backend, `never`
+keeps one process:
+
+```bash
+python -m metasim bench suite run --suite tabletop-mujoco --sim isaacsim --policy replay --episodes 10
+```
+
+## Recording demos with a policy
+
+A task needs demos before the replay gate can judge it. `bench record` drives a task with any policy
+through the same evaluator, keeps the episodes the task scores as successful, and writes the
+`{robot: [{"init_state", "actions", "states"}]}` file that `get_traj` loads and `bench health` replays.
+The default policy is the scripted skills, so a new tabletop task gets a gated demo set without a human
+in the loop:
+
+```bash
+python -m metasim bench record --task pick_cube --sim mujoco --episodes 50 \
+    --out roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz          # scripted skills by default
+python -m metasim bench health --sim mujoco --task pick_cube --floor --repeat 2 \
+    --demos roboverse_data/trajs/maniskill/pick_cube/v2                          # gate the recorded set
+python -m metasim bench run --task pick_cube --sim mujoco --policy replay --demos <dir>   # evaluate against it
+```
+
+`--demos` on `bench run` and `bench health` points the instance pool at another demo file or directory
+than the task's own, so a recorded set is checked before it replaces the published one. `--keep-failures`
+also writes the failed episodes (for failure datasets); a JSON sidecar next to the file records the
+policy, protocol, and how many episodes were kept. Recorded this way on 2026-11-28: the five tabletop
+tasks, 20 episodes each with the scripted skills, every set replaying at 1.0 under the gate.
+
+## Evidence videos
+
+A result file says *that* a policy succeeded; a reviewer of a leaderboard row, a checker under
+suspicion or a freshly recorded demo set needs to see *how*. `--video DIR` on `bench run`,
+`bench health` and `bench suite run` writes one mp4 per scored episode, from a camera the task
+renders, exactly as the backend rendered it for the policy (no extra lights, no overlay):
+
+```bash
+python -m metasim bench run --task pick_cube --sim mujoco --policy replay --episodes 10 \
+    --video results/videos/pick_cube                      # pick_cube__franka__mujoco__replay__ep000.mp4 ...
+python -m metasim bench health --sim mujoco --floor --repeat 2 --video results/videos/health \
+    --video-episodes 1                                    # the first replay episode of every task
+python -m metasim bench suite run --suite tabletop-mujoco --policy-url http://127.0.0.1:8000 \
+    --access visual --camera front --video results/videos/tabletop   # one folder per split
+```
+
+The files are numbered by episode index, so a row of the result's `episodes` list and its file
+match by number, and the result's `notes["videos"]` records the directory, the camera, the frame
+size and the files (plus `not_recorded` when `--video-episodes N` capped the set). A task whose
+scenario renders no camera gets the `front` preset added for the run; `--video-camera NAME` picks
+one of the task's cameras or a preset (`front`, `side`, `top`, `il`). Every frame is one control
+step, from the reset that starts the episode to the step that ends it, encoded H.264 at 30 fps.
+
+From Python the same recorder hangs off the evaluator's observation hook:
+
+```python
+from metasim.bench import EpisodeVideoRecorder, EvalProtocol, ReplayPolicy, evaluate
+
+rec = EpisodeVideoRecorder("videos", stem="pick_cube__franka__mujoco__replay", camera="front")
+result = evaluate(env, ReplayPolicy(), EvalProtocol(episodes=10),
+                  on_episode=rec.on_episode, on_observation=rec.on_observation)
+result.notes["videos"] = rec.summary()
+```
+
+`on_observation(obs, running)` receives every observation the policy is about to act on, with
+`{env slot: episode index}` for the slots scoring an episode at that moment; it sees the full
+observation, not the access-restricted one the policy gets, so it also serves observation logs.
+
 ## Methods x perspectives: the first matrix
 
 The tiers only pay off when several *method families* are scored under several of them with one
@@ -226,60 +307,17 @@ python -m metasim bench matrix bench_results/suites/tabletop-mujoco/*/     # met
 
 `bench matrix` pools every result file it is given into one table (task-macro success per method and
 tier, with task and episode counts; a method scored on fewer tasks is starred) followed by the per-task
-rows with Wilson intervals. A policy declares its family with a class attribute (`family = "vla"`), which
-the result records under `policy["family"]`.
+rows with Wilson intervals. `--suite <name>` judges the macros against the suite's full task list rather
+than the tasks seen, and `--json` (on `bench summarize` too) writes the cells and rows as data
+(`metasim.bench.matrix_cells`, `metasim.bench.summarize_rows`) for a nightly job or a plotting script.
+A policy declares its family with a class attribute (`family = "vla"`), which the result records under
+`policy["family"]`.
 
-Measured on 2026-11-27 (`bench matrix` output, 10 episodes per task; the suite protocol is 50):
+The numbers themselves are on the [leaderboard](leaderboard.md), generated from the committed result
+files (the first matrix, measured on 2026-11-27 with 10 episodes per task, is listed there as provisional);
+a second copy here would go stale.
 
-| method | privileged | agent-privileged | agent-skills | visual |
-|---|---|---|---|---|
-| llm-agent (agent) |  | 0.880 (5 tasks, 50 ep) | 0.120 (5 tasks, 50 ep) |  |
-| scripted (scripted) | 0.900 (5 tasks, 50 ep) |  |  |  |
-| hold | 0.000 (5 tasks, 50 ep) |  |  | 0.000 (5 tasks, 50 ep) |
-| openvla-7b[bridge_orig] |  |  |  | 0.000 (5 tasks, 50 ep) |
-| random | 0.000 (5 tasks, 50 ep) |  |  | 0.000 (5 tasks, 50 ep) |
-| replay | 0.960 (5 tasks, 50 ep) |  |  |  |
-
-`*`: fewer tasks than the full set; macros are not comparable across such cells.
-
-<details><summary>Per task, with 95 % Wilson intervals</summary>
-
-| task | method | privileged | agent-privileged | agent-skills | visual |
-|---|---|---|---|---|---|
-| lift_peg_upright | llm-agent (agent) |  | 0.700 [0.40, 0.89] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| lift_peg_upright | scripted (scripted) | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| lift_peg_upright | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| pick_cube | llm-agent (agent) |  | 1.000 [0.72, 1.00] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| pick_cube | scripted (scripted) | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| pick_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | replay | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| pull_cube | llm-agent (agent) |  | 0.800 [0.49, 0.94] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| pull_cube | scripted (scripted) | 0.700 [0.40, 0.89] n=10 |  |  |  |
-| pull_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| push_cube | llm-agent (agent) |  | 1.000 [0.72, 1.00] n=10 | 0.600 [0.31, 0.83] n=10 |  |
-| push_cube | scripted (scripted) | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| push_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| stack_cube | llm-agent (agent) |  | 0.900 [0.60, 0.98] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| stack_cube | scripted (scripted) | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| stack_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | replay | 0.900 [0.60, 0.98] n=10 |  |  |  |
-
-</details>
-
-What the matrix is meant to show, and what the first one does show: the replay ceiling and the scripted
+What the matrix is meant to show, and what the first one did show: the replay ceiling and the scripted
 oracle bound what a perfect perception stack could reach; the same agent drops from near the oracle to
 near zero when its object poses are taken away, which is the perception gap the `agent-skills` tier
 isolates; and a zero-shot generalist VLA on a robot and scene it never saw sits at the floor, so a
@@ -325,10 +363,17 @@ of the observation and gets back actions of shape `(num_envs, action_dim)`, or
 for each env. When some envs run out, it asks for the batch and gives the new rows only to those
 envs, so a chunked policy behaves per env as it does with `num_envs=1`.
 
-The server binds `127.0.0.1` unless `--host` says otherwise, and has no authentication. It serves
-connections on threads, drops a client that stalls for 30 seconds, and calls the policy under one
-lock. The client retries a request only when the connection was refused, so a `reset` or `act` the
-server may already have run is never sent twice. The policy sees observations as nested mappings of
+The server binds `127.0.0.1` unless `--host` says otherwise; `--token` (or `ROBOVERSE_BENCH_TOKEN` on
+both sides) makes it require `Authorization: Bearer` on every request, and it warns when bound beyond
+localhost without one. It serves connections on threads, drops a client that stalls for 30 seconds, and
+calls the policy under one lock. The client retries a request only when the connection was refused, so a
+`reset` or `act` the server may already have run is never sent twice. A 5xx, a time-out
+(`--policy-timeout`, default 180 s), a lost connection or a malformed reply is a `PolicyError`: the episodes
+in flight end as time-outs with the error recorded (`EpisodeResult.policy_error`) and the run goes on, until
+`--max-policy-errors` (default 3) consecutive failures abort it. `/act` replies may carry `usage` deltas
+(`llm_calls`, `llm_tokens`, `tool_calls`), summed by the client and recorded as self-reported, which is how
+the agent tiers' budgets work for a served policy. The observation and action contract, per tier, is the
+[policy server protocol](remote_protocol.md) page. The policy sees observations as nested mappings of
 tensors with attribute access and string keys. Lists of names such as `body_names` are skipped.
 A list of values, a string array or a key containing `/` is refused on the client rather than dropped. The simulator's scenario does not cross the wire, so
 `ctx.extras` is empty on the server. `--policy-url` cannot be combined with `--policy`,
@@ -354,7 +399,8 @@ What a robot config promises, and what the MuJoCo and Newton handlers enforce:
 - **Joints.** `joint_limits` and `default_joint_positions` list every joint of the asset, in any
   order; the handler's joint vector is the asset's joints sorted by name, and that is the layout of
   `joint_pos`, `joint_pos_target` and the action tensor.
-- **Actuators are named after their joint.** `RobotCfg.actuators` is keyed by joint name. A joint the
+- **Actuators are matched to joints by their transmission.** `RobotCfg.actuators` is keyed by joint name;
+  the asset's actuator names are free (a Menagerie hand's `lh_A_WRJ2` drives `lh_WRJ2`). A joint the
   MJCF actuates keeps the asset's servo unless the config sets `stiffness` / `damping`; a joint the
   MJCF does not actuate gets a servo synthesized from the config (so Menagerie and mjlab files that
   ship no `<actuator>` block work as-is). A joint in neither place is **passive**: it is observed, it

@@ -28,20 +28,22 @@ MetaSim provides the common simulation layer used by RoboVerse: simulator handle
 
 ## Getting Started
 
-Clone the standalone repository and install the core package with the simulator extra you want to use:
+MetaSim is developed and released from the RoboVerse monorepo; install it from PyPI with the simulator extra
+you want, or editable from a checkout together with the RoboVerse content package:
 
 ```bash
-git clone https://github.com/RoboVerseOrg/MetaSim.git
-cd MetaSim
+python -m pip install "roboverse-metasim[mujoco]"                       # from PyPI
+# or, from a clone of https://github.com/RoboVerseOrg/RoboVerse (MetaSim first, then the content):
+python -m pip install -e "packages/metasim[dev,mujoco,examples]" -e ".[dev,mujoco]"
 
-python -m pip install uv
-uv pip install -e ".[dev,mujoco,examples]"
+python -m metasim doctor                 # installed simulator versions against the supported ranges
+python -m metasim bench list             # the registered tasks (RoboVerse's, once roboverse-py is installed)
 ```
 
-Run a small example scene:
+Run a small example scene from the monorepo root:
 
 ```bash
-python metasim/example/control_test.py --sim mujoco --headless
+python packages/metasim/metasim/example/control_test.py --sim mujoco --headless
 ```
 
 For simulator-specific setup, see the [installation guide](https://roboverse.wiki/metasim/get_started/installation/) and the local docs in [`docs/source/get_started/installation.rst`](docs/source/get_started/installation.rst).
@@ -50,14 +52,14 @@ For simulator-specific setup, see the [installation guide](https://roboverse.wik
 
 Install only the pieces required for your backend or workflow:
 
-| Use case | Command |
+| Use case | Command (from the monorepo root) |
 | --- | --- |
-| Core package | `uv pip install -e .` |
-| Core development | `uv pip install -e ".[dev]"` |
-| MuJoCo development | `uv pip install -e ".[dev,mujoco,examples]"` |
-| Compatible local stack | `uv pip install -e ".[mujoco,sapien3,pybullet]"` |
-| Isaac Sim / IsaacLab | See the [installation guide](https://roboverse.wiki/metasim/get_started/installation/) |
-| Isaac Gym | See the [installation guide](https://roboverse.wiki/metasim/get_started/installation/) |
+| Core package | `python -m pip install -e packages/metasim` |
+| Core development | `python -m pip install -e "packages/metasim[dev]"` |
+| MuJoCo development | `python -m pip install -e "packages/metasim[dev,mujoco,examples]"` |
+| The benchmark environment, locked | `python -m pip install -r requirements/bench-cpu.lock.txt` then both packages `--no-deps` (what the evaluation container does) |
+| Isaac Sim 6 | `tools/install/isaacsim6.sh` and the [installation guide](https://roboverse.wiki/metasim/get_started/installation/) |
+| Other backends | See the [installation guide](https://roboverse.wiki/metasim/get_started/installation/) |
 
 Simulator extras are not an arbitrary co-installable matrix. Install each backend in an environment that matches its Python, CUDA, PyTorch, and native-library constraints.
 
@@ -67,9 +69,11 @@ MetaSim tracks backend support in the [support matrix](https://roboverse.wiki/me
 
 | Support level | Backends |
 | --- | --- |
-| Actively supported | `isaacsim`, `isaacgym`, `mujoco`, `sapien2`, `sapien3`, `genesis`, `pybullet`, `newton` |
+| Verified for the 1.0 release (the benchmark numbers stand on these; nightly gate) | `mujoco` (CPU), `isaacsim` (6.0) |
+| Best effort (installable, tested where the weekly backend-compat run covers them) | `pybullet`, `superdex`, `sapien3`, `newton`, `genesis`, `isaacgym`, `sapien2` |
 | Experimental | `mjx`, `blender` |
-| Inactive / release-only | `pyrep` |
+
+`python -m metasim doctor` prints the installed versions against the supported ranges of `metasim/sim/_versions.py`.
 
 ## Core Package Scope
 

@@ -41,8 +41,19 @@ updates:
       python-deps:
         patterns: ["*"]
     labels: ["dependencies", "no-changelog"]
+  - package-ecosystem: pip
+    # the benchmark environment lock: every bump here is a real pin change the evaluation image picks up
+    directory: /requirements
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      bench-lock:
+        patterns: ["*"]
+    labels: ["dependencies", "no-changelog"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: monthly
+    # actions are pinned by commit SHA with the version in a trailing comment; Dependabot keeps both current
     labels: ["dependencies", "no-changelog"]

@@ -223,7 +223,7 @@ class PositionShiftChecker:
         dis_diff = cur_pos - self.init_pos
         dim_diff = dis_diff[:, dim]
         tot_dis = torch.norm(dis_diff, dim=-1)
-        log.debug(f"Object {self.obj_name} moved {tensor_to_str(dim_diff)} meters in {self.axis} direction")
+        log.trace(f"Object {self.obj_name} moved {tensor_to_str(dim_diff)} meters in {self.axis} direction")
         if self.distance > 0:
             return (dim_diff >= self.distance) * (tot_dis <= self.bounding_distance)
         else:

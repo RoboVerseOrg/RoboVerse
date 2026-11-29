@@ -22,14 +22,17 @@ concurrency:
   group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     # Same ruff version as .pre-commit-config.yaml so local pre-commit and CI agree.
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
       - run: python -m pip install "ruff==0.14.5"
@@ -45,11 +48,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11"]
+        python-version: ["3.10", "3.11", "3.12"]  # 3.12 is the interpreter of the Isaac Sim 6 and SuperDex lanes
     name: metasim general (${{ matrix.python-version }})
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -73,7 +76,7 @@ jobs:
         run: |
           echo "### MetaSim coverage (py${{ matrix.python-version }})" >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=markdown --skip-covered --sort=cover | head -60 >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: coverage-metasim-py${{ matrix.python-version }}
@@ -84,8 +87,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
           cache: pip
@@ -107,12 +110,18 @@ jobs:
         # Reset 2026-11-28 to the measured value after the task curation (3083 -> 62 task classes) removed
         # content together with its tests: 40.4% of 12,910 statements. From here it only moves up.
         run: python -m pytest tests/ -rs --cov=roboverse_pack --cov=roboverse_learn --cov-report=xml --cov-report=term --cov-fail-under=40
+      - name: Leaderboard page matches the result files
+        run: python tools/bench/leaderboard.py --check
+      - name: Robots page matches the configs and the robot result files
+        run: python docs/source/dataset_benchmark/dataset/generate_robot_docs.py --check
+      - name: Task inventory page matches the registry
+        run: python docs/source/dataset_benchmark/tasks/generate_task_docs.py --check
       - name: Coverage summary
         if: always()
         run: |
           echo "### RoboVerse coverage" >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=markdown --skip-covered --sort=cover | head -60 >> "$GITHUB_STEP_SUMMARY" || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: coverage-roboverse
@@ -125,8 +134,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: "3.11"
       - run: python -m pip install --upgrade pip build twine tomli
@@ -152,5 +161,23 @@ jobs:
           print("roboverse-py", a, "roboverse-metasim", b)
           sys.exit(0 if a == b else 1)
           PY
+      - name: CHANGELOGs have a section for the pyproject version (so main is always taggable)
+        run: |
+          v=$(python -c "import tomli; print(tomli.load(open('pyproject.toml','rb'))['project']['version'])")
+          python tools/release/changelog_check.py --version "$v"
       - run: python -m build --outdir dist packages/metasim && python -m build --outdir dist .
       - run: python -m twine check --strict dist/*
+
+  lock:
+    # The benchmark environment lock (requirements/bench-cpu.lock.txt) is what the evaluation image installs;
+    # it must be regenerated when either pyproject or the pins change, by tools/release/lock.sh.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.11"
+      - run: python -m pip install uv
+      - name: requirements/bench-cpu.lock.txt is current
+        run: tools/release/lock.sh --check

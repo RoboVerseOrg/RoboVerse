@@ -10,8 +10,10 @@ from __future__ import annotations
 
 import copy
 import dataclasses
+import hashlib
 import inspect
 import math
+import secrets
 import time
 from collections import deque
 from collections.abc import Callable
@@ -23,11 +25,11 @@ from loguru import logger as log
 from metasim.utils.log import warn_once
 
 from .access import AccessProfile, restrict_observation, usage_report
-from .instances import TaskInstance, demo_budget, instance_pool, plan_instances
-from .policy import Policy, PolicyContext
+from .instances import TaskInstance, demo_budget, expects_instances, instance_pool, plan_instances, pool_fingerprint
+from .policy import Policy, PolicyContext, PolicyError
 from .prompts import DRAW_REVISION, task_prompt_bank
 from .protocol import EvalProtocol
-from .result import BenchmarkResult, EpisodeResult
+from .result import NAME_PATTERN, BenchmarkResult, EpisodeResult
 
 
 @dataclasses.dataclass
@@ -41,8 +43,12 @@ class _Running:
     flags: list[bool] = dataclasses.field(default_factory=list)
     steps: int = 0
     return_sum: float = 0.0
+    non_finite: int = 0
+    """Step rewards that were not finite (left out of ``return_sum``, which is then reported as ``None``)."""
     started_at: float = 0.0
-    """``time.perf_counter()`` when the episode started, for the access tier's wall-clock budget."""
+    """``time.perf_counter()`` when the episode was ready to act, for ``EpisodeResult.wall_time_s``."""
+    policy_time_s: float = 0.0
+    """Seconds spent inside ``policy.reset`` / ``policy.act`` for this episode: the access tier's budget runs on this."""
 
 
 def _declared_action_box(env) -> tuple[list[float], list[float]] | None:
@@ -140,15 +146,18 @@ def _policy_scenario(scenario, access: AccessProfile):
     return stripped
 
 
-def _policy_instance(inst: TaskInstance, access: AccessProfile) -> TaskInstance:
+def _policy_instance(inst: TaskInstance, access: AccessProfile, *, episode: int, nonce: str) -> TaskInstance:
     """``inst`` as the tier allows ``policy.reset`` to see it.
 
-    Below "privileged" the initial state and the demo actions are removed, which is what
-    :class:`~metasim.bench.remote.PolicyServer` already does for a served policy.
+    Below "privileged" the initial state and the demo actions are removed, and so is the instance's identity
+    (pool index, seed, state hash): the pool is the task's public demo file, so an index would let a policy look
+    the initial state up offline. The policy gets an opaque per-run handle instead (``index``), different on every
+    run, so nothing can be memorised against it either.
     """
     if not access.restricts_observation:
         return inst
-    return dataclasses.replace(inst, state=None, actions=None)
+    handle = int.from_bytes(hashlib.blake2b(f"{nonce}:{episode}".encode(), digest_size=4).digest(), "big")
+    return dataclasses.replace(inst, index=handle, seed=0, state=None, actions=None, state_hash="")
 
 
 def _reset_kwargs(env) -> set[str]:
@@ -280,6 +289,9 @@ def evaluate(
     policy_info: dict[str, Any] | None = None,
     on_episode: Callable[[EpisodeResult], None] | None = None,
     task_name: str | None = None,
+    on_observation: Callable[[Any, dict[int, int]], None] | None = None,
+    allow_default_instances: bool = False,
+    max_policy_errors: int = 3,
 ) -> BenchmarkResult:
     """Score ``policy`` on ``env`` under ``protocol``.
 
@@ -291,12 +303,29 @@ def evaluate(
             hyper-parameters). ``name`` and ``kind`` are filled from the policy when absent.
         on_episode: Called with every finished :class:`EpisodeResult` (progress bars, streaming logs).
         task_name: The registry name of the task (the class name is used when not given).
+        on_observation: Called with every observation the policy is about to act on (after the resets that
+            start episodes and after every step) and ``{env slot: episode index}`` for the slots that are
+            scoring an episode at that moment; idle slots are absent. Video recorders and observation logs
+            hang here (:class:`metasim.bench.video.EpisodeVideoRecorder`); the hook sees the full observation,
+            not the access-restricted one the policy gets.
+        allow_default_instances: A task that names a demo file whose instances cannot be loaded is refused
+            (a run on default resets would pool with runs on the real instances); ``bench record``, which exists
+            to create that file, passes ``True`` and evaluates from the task's own initial states.
+        max_policy_errors: A :class:`~metasim.bench.PolicyError` from ``policy.act`` (a served policy's time-out
+            or 5xx, an adapter's crash) ends every episode in flight as a time-out with ``policy_error`` set and
+            the run goes on; after this many consecutive failures the error propagates and no result is written.
+            A failure in ``policy.reset`` always propagates.
 
     Seeding: a handler's ``set_seed`` is one RNG for the whole batch, so the episodes started by one
     reset call share a seed, the lowest planned seed among them (``protocol.seed + episode``); with
     ``num_envs=1`` that is exactly ``seed + i`` for episode ``i``. ``EpisodeResult.seed`` records the
     seed the reset that started the episode was given, never a seed that was not applied. Runs are
-    reproducible for a given ``num_envs``.
+    reproducible for a given ``num_envs``, which is therefore part of what makes results comparable
+    (``notes["seeding"]`` says which mode applied); the official protocol of a suite is ``num_envs=1``.
+
+    Budget: the access tier's ``wall_time_s`` is judged on the time spent inside the policy (``reset`` and
+    ``act``), recorded per episode as ``policy_time_s``; simulator stepping, rendering and recording hooks
+    are not charged to the policy. ``wall_time_s`` stays the episode's full wall clock.
 
     Returns:
         The run, with one row per planned episode. Env slots beyond the remaining plan keep stepping
@@ -312,31 +341,40 @@ def evaluate(
         )
     pool = instance_pool(env)
     name = task_name or type(env).__name__
+    robot_names = [r.name for r in (getattr(getattr(env, "scenario", None), "robots", None) or [])]
+    _check_names(name, robot_names, getattr(policy, "name", type(policy).__name__))
+    if not pool and expects_instances(env) and not allow_default_instances:
+        raise ValueError(
+            f"{name}: no demo file at {env.traj_filepath} could be read, so its instances are unknown; a run on default "
+            "resets would not be comparable with runs on the recorded instances. Download the demos, pass --demos, or "
+            "record them with `bench record` (which evaluates from the task's own initial states on purpose)"
+        )
     bank = task_prompt_bank(env)
     plan = plan_instances(pool, protocol, prompts=bank, task=name)
+    task_cap = int(getattr(env, "max_episode_steps", 0) or 0)
     cap, cap_source = protocol.max_episode_steps, "protocol" if protocol.max_episode_steps else "task"
     if protocol.demo_budget_factor is not None:
         cap = demo_budget(pool, factor=protocol.demo_budget_factor, quantile=protocol.demo_budget_quantile)
         cap_source = "demos" if cap is not None else "task"
         if cap is None:
             log.warning(f"bench: {name} has no demo actions to derive a budget from; the task's own cap applies")
-        task_cap = int(getattr(env, "max_episode_steps", 0) or 0)
-        if cap is not None and task_cap and cap > task_cap:
-            warn_once(
-                ("bench.budget_over_task_cap", name),
-                f"bench: {name}'s demo budget ({cap} steps) exceeds the task's own time-out ({task_cap}); the task "
-                f"ends episodes first, so the effective cap is {task_cap}",
-            )
-            cap, cap_source = task_cap, "task (below the demo budget)"
+    if cap is not None and task_cap and cap > task_cap:
+        # the task ends episodes first: report the cap that actually applied, whichever way the longer one was asked
+        warn_once(
+            ("bench.cap_over_task_cap", name, cap_source),
+            f"bench: {name}'s {cap_source} cap ({cap} steps) exceeds the task's own time-out ({task_cap}); the task "
+            f"ends episodes first, so the effective cap is {task_cap}",
+        )
+        cap, cap_source = task_cap, f"task (below the {'demo budget' if cap_source == 'demos' else 'protocol cap'})"
     ctx = build_context(env, protocol, max_episode_steps=cap)
     auto_reset = bool(getattr(env, "auto_reset", False))
     access = protocol.access
     if num_envs > 1 and access.wall_time_s is not None:
         warn_once(
             ("bench.wall_time_shared", name),
-            f"bench: access profile {access.name!r} sets a per-episode wall-clock budget but num_envs={num_envs}; "
-            "the clock of every episode in a batch runs while the other slots step and reset, so a budget is "
-            "only comparable between runs with the same num_envs (use num_envs=1 for a fair budget)",
+            f"bench: access profile {access.name!r} sets a per-episode policy-time budget but num_envs={num_envs}; "
+            "one policy call serves the whole batch, so its time is charged to every episode in flight and a budget "
+            "is only comparable between runs with the same num_envs (use num_envs=1 for a fair budget)",
         )
     if num_envs > 1 and access.budgets:
         warn_once(
@@ -349,6 +387,39 @@ def evaluate(
     queue: deque[tuple[int, TaskInstance]] = deque(enumerate(plan))
     running: dict[int, _Running] = {}
     results: list[EpisodeResult] = []
+    non_finite_total = [0]
+    nonce = secrets.token_hex(8)  # per-run salt of the opaque instance handles a restricted policy sees
+    consecutive_errors = 0
+    policy_errors = 0
+
+    def finish(env_id: int, run: _Running, *, terminated: bool, time_out: bool, over_time: bool, error: str | None):
+        """Close the episode in ``env_id`` with the protocol's verdict over the steps it took."""
+        first_hit = next((i + 1 for i, f in enumerate(run.flags) if f), None)
+        episode = EpisodeResult(
+            index=run.episode,
+            env_id=env_id,
+            instance_index=run.instance.index,
+            instance_id=run.instance.instance_id,
+            seed=run.seed,
+            success=protocol.episode_success(run.flags),
+            steps=run.steps,
+            terminated=terminated,
+            time_out=time_out,
+            return_sum=None if run.non_finite else run.return_sum,
+            first_success_step=first_hit,
+            prompt=run.instance.prompt,
+            prompt_variant=run.instance.prompt_variant,
+            wall_time_s=time.perf_counter() - run.started_at,
+            over_budget=over_time or None,
+            policy_time_s=run.policy_time_s,
+            policy_error=error,
+        )
+        non_finite_total[0] += run.non_finite
+        results.append(episode)
+        if on_episode is not None:
+            on_episode(episode)
+        del running[env_id]
+
     slot_state: list[Any] = [None] * num_envs  # the explicit state each slot last started from, for full batches
 
     def start(env_ids: list[int], obs_before):
@@ -370,7 +441,12 @@ def evaluate(
             slot_state[env_id] = inst.state
         started_ids = [env_id for env_id, _, _ in started]
         if started_ids:
-            policy.reset(started_ids, [_policy_instance(inst, access) for _, _, inst in started], ctx)
+            t0 = time.perf_counter()
+            visible = [_policy_instance(inst, access, episode=episode, nonce=nonce) for _, episode, inst in started]
+            policy.reset(started_ids, visible, ctx)
+            spent = time.perf_counter() - t0
+            for env_id in started_ids:
+                running[env_id].policy_time_s += spent
         idle = [i for i in env_ids if i not in started_ids]
         explicit = [i for i in started_ids if slot_state[i] is not None]
         default = [i for i in started_ids if slot_state[i] is None] + ([] if auto_reset else idle)
@@ -392,11 +468,47 @@ def evaluate(
         covered_all = calls == 1 and (sorted(explicit or default) == list(range(num_envs)) or auto_reset)
         return _obs_after_reset(env, returned, covered_all, obs_before)
 
+    def observed(obs, slots: list[int] | None = None) -> None:
+        """Hand ``obs`` to ``on_observation`` for the scoring slots (``slots`` narrows it to the ones just reset)."""
+        if on_observation is not None:
+            chosen = running.items() if slots is None else ((i, running[i]) for i in slots if i in running)
+            on_observation(obs, {env_id: run.episode for env_id, run in chosen})
+
     obs = start(list(range(num_envs)), None)
+    observed(obs)
 
     while running:
-        actions = policy.act(restrict_observation(obs, access), ctx)
+        t0 = time.perf_counter()
+        try:
+            actions = policy.act(restrict_observation(obs, access), ctx)
+        except PolicyError as err:
+            # the policy, not the harness, failed: every episode it was acting for ends here as a time-out,
+            # scored over the steps it took, and the run goes on until the failures look systematic
+            spent = time.perf_counter() - t0
+            consecutive_errors += 1
+            policy_errors += 1
+            message = f"{type(err).__name__}: {err}"
+            log.warning(f"bench: policy failed ({message}); {len(running)} episode(s) end as time-outs")
+            failed = list(running)
+            for env_id in failed:
+                running[env_id].policy_time_s += spent
+                finish(env_id, running[env_id], terminated=False, time_out=True, over_time=False, error=message)
+            if consecutive_errors >= max_policy_errors:
+                raise PolicyError(
+                    f"{consecutive_errors} consecutive policy failures (max_policy_errors={max_policy_errors}); "
+                    f"last: {message}"
+                ) from err
+            if not queue and not running:
+                break
+            obs = start(failed, obs)
+            observed(obs, failed)
+            continue
+        consecutive_errors = 0
+        spent = time.perf_counter() - t0
+        for run in running.values():
+            run.policy_time_s += spent
         obs, reward, terminated, time_out, info = env.step(actions)
+        observed(obs)  # the frame that ends an episode belongs to it: the hook runs before the slot is released
         term, tout, succ, rew = _step_to_host(
             terminated, time_out, _step_success(env, info, terminated), reward, num_envs
         )
@@ -404,40 +516,29 @@ def evaluate(
         finished: list[int] = []
         for env_id, run in list(running.items()):
             run.steps += 1
-            run.return_sum += rew[env_id]
+            if math.isfinite(rew[env_id]):
+                run.return_sum += rew[env_id]
+            else:
+                run.non_finite += 1
             run.flags.append(succ[env_id])
-            elapsed = time.perf_counter() - run.started_at
-            over_time = access.wall_time_s is not None and elapsed > access.wall_time_s
+            over_time = access.wall_time_s is not None and run.policy_time_s > access.wall_time_s
             capped = (cap is not None and run.steps >= cap) or over_time
             if term[env_id] or tout[env_id] or capped:
-                first_hit = next((i + 1 for i, f in enumerate(run.flags) if f), None)
-                episode = EpisodeResult(
-                    index=run.episode,
-                    env_id=env_id,
-                    instance_index=run.instance.index,
-                    instance_id=run.instance.instance_id,
-                    seed=run.seed,
-                    success=protocol.episode_success(run.flags),
-                    steps=run.steps,
+                finish(
+                    env_id,
+                    run,
                     terminated=term[env_id],
                     time_out=tout[env_id] or (capped and not term[env_id]),
-                    return_sum=run.return_sum,
-                    first_success_step=first_hit,
-                    prompt=run.instance.prompt,
-                    prompt_variant=run.instance.prompt_variant,
-                    wall_time_s=elapsed,
-                    over_budget=over_time or None,
+                    over_time=over_time,
+                    error=None,
                 )
-                results.append(episode)
-                if on_episode is not None:
-                    on_episode(episode)
-                del running[env_id]
                 finished.append(env_id)
 
         if finished:
             if not queue and not running:
                 break  # the plan is exhausted; nothing left to put the finished slots back into
             obs = start(finished, obs)
+            observed(obs, finished)  # the slots still mid-episode already saw this step's frame
 
     results.sort(key=lambda e: e.index)
     policy_record = {"name": getattr(policy, "name", type(policy).__name__), "kind": type(policy).__qualname__}
@@ -446,10 +547,14 @@ def evaluate(
         policy_record["family"] = (
             family  # method family (vla / il / rl / agent / scripted / baseline) for cross-method reports
         )
+    described = getattr(policy, "metadata", None)  # what the policy says identifies it (model id, weights revision)
+    if isinstance(described, dict):
+        policy_record.update({str(k): v for k, v in described.items() if k not in ("name", "kind", "family")})
     policy_record.update(policy_info or {})
     usage = _policy_usage(policy)
     if usage:
         policy_record["usage"] = usage
+        policy_record["usage_source"] = "self-reported"  # the harness cannot see inside the policy; it records
     budget = usage_report(usage, access, len(results))
     provenance = _provenance(env, protocol.seed)
     scenario = env.scenario
@@ -465,12 +570,21 @@ def evaluate(
         wall_time_s=time.perf_counter() - started,
         notes={
             "instance_pool": len(pool),
+            "instance_pool_hash": pool_fingerprint(pool),
+            **({"demo_file": demo_file} if (demo_file := _demo_file(env)) else {}),
             "instruction": ctx.instruction or (bank.canonical if bank else None),
             "task_class": type(env).__qualname__,
             "success_defined": success_defined,
             "episode_cap": cap or (ctx.max_episode_steps or None),
             "episode_cap_source": cap_source,
+            "task_cap": task_cap or None,
+            "seeding": "per-episode" if num_envs == 1 else "per-batch",
             "access": access.name,
+            # which of the tier's guarantees the harness enforced itself, and which only the policy can honour
+            "access_enforced": ["observation", "cameras", "proprioception", "instance_identity", "wall_time_s"],
+            "access_declared": ["tools", "memory", "llm_calls", "llm_tokens", "tool_calls"],
+            **({"non_finite_rewards": non_finite_total[0]} if non_finite_total[0] else {}),
+            **({"policy_errors": policy_errors} if policy_errors else {}),
             **({"budget": budget} if budget else {}),
             **({"prompt_draw_revision": DRAW_REVISION} if protocol.prompt_split != "canonical" else {}),
         },
@@ -513,6 +627,34 @@ def _usage_number(value: Any) -> int | float | None:
         if not isinstance(value, (int, float)) or isinstance(value, bool):
             return None
     return value if math.isfinite(value) else None
+
+
+def _check_names(task: str, robots: list[str], policy: str) -> None:
+    """Refuse, before the first episode, a name the result file could not carry (``validate_result`` would refuse it)."""
+    for what, value in (("task", task), ("policy", policy), *(("robot", r) for r in robots)):
+        if not isinstance(value, str) or not NAME_PATTERN.match(value):
+            raise ValueError(
+                f"bench: the {what} name {value!r} is not a result-file name (letters, digits, `_ . + : - [ ]`, at most "
+                "80 characters); rename it before running, the result could not be saved or loaded"
+            )
+
+
+def _demo_file(env) -> dict[str, Any] | None:
+    """``{"path", "sha256", "bytes"}`` of the demo file the instances came from, or None when the task has none here.
+
+    A task may name a directory (``trajs/<task>/v2``); the file is then the robot's own, found by the loader's rule.
+    """
+    traj = getattr(env, "traj_filepath", None)
+    if not isinstance(traj, str) or not traj:
+        return None
+    from metasim.utils.trajectory import _sha256, resolve_demo_file
+
+    robots = [r.name for r in (getattr(getattr(env, "scenario", None), "robots", None) or [])]
+    found = resolve_demo_file(traj, robots)
+    if found is None:
+        return None
+    configured, path = found
+    return {"path": configured, "sha256": _sha256(path), "bytes": path.stat().st_size}
 
 
 def _provenance(env, seed: int) -> dict[str, Any]:

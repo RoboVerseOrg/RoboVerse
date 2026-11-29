@@ -20,7 +20,7 @@ import numpy as np
 import torch
 
 from .prompts import PromptBank
-from .protocol import EvalProtocol
+from .protocol import PROTOCOL_REVISION, EvalProtocol
 
 
 def _canonical(value: Any) -> Any:
@@ -101,7 +101,16 @@ def _build_instance_pool(env) -> list[TaskInstance]:
         robot = robots[0] if len(robots) == 1 else robots
         try:
             init_states, all_actions, _ = get_traj(traj, robot, getattr(env, "handler", None))
-        except (FileNotFoundError, KeyError, ValueError) as err:
+        except FileNotFoundError as err:
+            # a task that names a demo file nobody has recorded yet (``bench record`` is about to): the pool is the
+            # task's own initial states, exactly as for a task without demos
+            from loguru import logger as log
+
+            log.warning(
+                f"{type(env).__name__}: no demo file at {traj} ({err}); evaluating from the task's own initial states"
+            )
+            return []
+        except (KeyError, ValueError) as err:
             names = [r.name for r in robots]
             raise ValueError(
                 f"{type(env).__name__}: cannot build the instance pool for robot(s) {names} from {traj}: {err}. "
@@ -134,6 +143,28 @@ def _build_instance_pool(env) -> list[TaskInstance]:
     return []
 
 
+def pool_fingerprint(pool: list[TaskInstance]) -> str | None:
+    """SHA-256 over the pool's initial states and demo actions, in order; ``None`` for an empty pool.
+
+    Written into every result (``notes["instance_pool_hash"]``) and part of what makes two results comparable:
+    the same task evaluated on another demo file, or on a re-recorded one, is another experiment.
+    """
+    if not pool:
+        return None
+    digest = hashlib.sha256()
+    for inst in pool:
+        digest.update(inst.state_hash.encode())
+        digest.update(b"|")
+        digest.update((hash_state(inst.actions) if inst.actions else "-").encode())
+        digest.update(b"\n")
+    return digest.hexdigest()
+
+
+def expects_instances(env) -> bool:
+    """Whether the task names a demo file, i.e. whether an empty pool means the file is missing, not that there are none."""
+    return bool(getattr(env, "traj_filepath", None)) and bool(getattr(getattr(env, "scenario", None), "robots", None))
+
+
 def demo_budget(pool: list[TaskInstance], *, factor: float, quantile: float = 0.75) -> int | None:
     """``ceil(factor x quantile(demo lengths))`` over the pool's instances that carry demo actions.
 
@@ -154,7 +185,14 @@ def plan_instances(
     pool is cycled from index 0 so ``episodes <= len(pool)`` sees every instance once. An empty pool
     yields seed-only instances. With a prompt bank, episode ``i`` gets ``prompts.draw(task=task,
     episode=i, seed=seed + i, split=protocol.prompt_split)``; a held-out split without a bank is refused.
+    A protocol of an older :data:`~metasim.bench.protocol.PROTOCOL_REVISION` is refused: its results can
+    be read, but this evaluator does not reproduce the rules they were run under.
     """
+    if protocol.revision != PROTOCOL_REVISION:
+        raise ValueError(
+            f"protocol revision {protocol.revision} cannot be run by this MetaSim (it implements revision "
+            f"{PROTOCOL_REVISION}); build the protocol afresh instead of re-using one read from an old result"
+        )
     if prompts is None and protocol.prompt_split == "heldout":
         raise ValueError(f"{task or 'the task'} has no prompt bank; prompt_split='heldout' has nothing to draw from")
     planned: list[TaskInstance] = []
@@ -166,9 +204,10 @@ def plan_instances(
             raise ValueError(f"instance indices {bad} are outside the pool of {len(pool)}")
         chosen = [pool[i] for i in protocol.instances]
     elif pool:
-        # the round-robin starts at the seed, so runs under different seeds cover different instances and
-        # pooling them (``summarize``) adds trials instead of repeating the same ones
-        chosen = [pool[(protocol.seed + i) % len(pool)] for i in range(protocol.episodes)]
+        # episode i always runs pool[i % len(pool)]: the seed drives the simulator's randomness only, so no seed
+        # starts the cycle on the easy instances; pooling runs under different seeds repeats the instances with
+        # other noise, which is what more trials of the same experiment means
+        chosen = [pool[i % len(pool)] for i in range(protocol.episodes)]
     else:
         chosen = [TaskInstance(index=i, seed=0) for i in range(protocol.episodes)]
     for episode, inst in enumerate(chosen):
@@ -186,3 +225,46 @@ def plan_instances(
             )
         )
     return planned
+
+
+JOINT_LIMIT_TOL = 1e-4
+"""How far outside a joint limit a recorded initial state may sit and still be physical: recorded states went through
+float32, so a gripper closed at its 0.04 m limit comes back as 0.0400013 (the RLBench close_box demos). 0.1 mm or
+0.1 mrad is round-off; the states this check exists for are off by whole radians (1.0 in a 0 to 0.04 range)."""
+
+
+def validate_instances(env, instances: list[TaskInstance]) -> list[str]:
+    """The initial states a task ships must be physical: every robot joint inside its limits.
+
+    An out-of-range joint (a Franka finger at 1.0 when its range is 0 to 0.04) is resolved differently by
+    every consumer of the state: one backend clamps, another settles for a few steps, a third leaves it
+    penetrating; the same demo then replays to different outcomes in the gate and in the data pipeline.
+    Returns one line per problem (``"instance 3: franka.panda_finger_joint1=1.000 outside [0.000, 0.040]"``),
+    empty when every state is inside the limits. States without a robot entry and robots without declared
+    limits are not judged.
+    """
+    robots = {r.name: r for r in (getattr(getattr(env, "scenario", None), "robots", None) or [])}
+    problems: list[str] = []
+    for inst in instances:
+        state = inst.state
+        if not isinstance(state, dict):
+            continue
+        entries = state.get("robots") if isinstance(state.get("robots"), dict) else state
+        for name, cfg in robots.items():
+            limits = getattr(cfg, "joint_limits", None) or {}
+            entry = entries.get(name) if isinstance(entries, dict) else None
+            dof = entry.get("dof_pos") if isinstance(entry, dict) else None
+            if not limits or not isinstance(dof, dict):
+                continue
+            for joint, value in dof.items():
+                lo_hi = limits.get(joint)
+                if lo_hi is None:
+                    continue
+                try:
+                    q = float(value.item() if hasattr(value, "item") else value)
+                except (TypeError, ValueError):
+                    continue
+                lo, hi = float(lo_hi[0]), float(lo_hi[1])
+                if not (lo - JOINT_LIMIT_TOL <= q <= hi + JOINT_LIMIT_TOL):
+                    problems.append(f"instance {inst.index}: {name}.{joint}={q:.3f} outside [{lo:.3f}, {hi:.3f}]")
+    return problems
