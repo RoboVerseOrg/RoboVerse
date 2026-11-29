@@ -46,6 +46,18 @@ cd RoboVerse
 python -m pip install -e "packages/metasim[mujoco]" -e ".[mujoco]"   # MetaSim first, then RoboVerse
 ```
 
+Your first result, from the repository root (assets download on first use):
+
+```bash
+python -m metasim bench run --task pick_cube --sim mujoco --policy replay --episodes 10   # the task's demo ceiling
+python -m metasim bench validate bench_results/*.json                                     # the file checks against itself
+```
+
+Then [evaluate a policy in ten minutes](docs/source/start/evaluate_a_policy.md): plug in your own policy, in
+process or served over HTTP, pick what it may see, score the suite, and submit a leaderboard row. The
+[benchmark page](docs/source/dataset_benchmark/benchmark/overview.md) says what a number means and the
+[leaderboard](docs/source/dataset_benchmark/benchmark/leaderboard.md) is generated from the committed results.
+
 For development:
 
 ```bash

@@ -96,14 +96,18 @@ python -m metasim bench health --sim mujoco --task stack_cube --task pick_cube  
 
 | status | meaning |
 |---|---|
-| `ok` / `low` | replay success at / below `--threshold` |
+| `ok` / `low` | replay success at / below `--threshold` (a `low` row names the failed episodes and the result file) |
+| `unreliable` | `--floor`: the hold policy (doing nothing) also "succeeds"; the success check is broken |
+| `flaky` | `--repeat N`: two replays of the same instances disagree; the task is not deterministic on this backend |
+| `invalid` | an initial state puts a robot joint outside its limits; every consumer resolves it differently |
 | `undefined` | the task declares no success signal |
 | `unsupported` | the task does not run on `--sim` (`supported_simulators`) or has no class-level scenario |
-| `no-demos` | no demo file (skipped in the default sweep, reported for an explicit `--task`) |
+| `no-demos` | no demo file, or one that could not be read (skipped in the default sweep, reported for an explicit `--task`) |
 | `error` | construction or evaluation raised; the first line of the error is the detail |
 
 It writes the ordinary result files, `health.json` and `health.md` to `--out-dir` and exits 1 when any
-task is `low` or `error`, so it can guard a release.
+task is `low`, `unreliable`, `flaky`, `invalid` or `error`, so it can guard a release. The nightly gate runs
+it with `--floor --repeat 2` on every registered task (`tools/gate/nightly.sh`).
 
 ## Suites
 
@@ -138,9 +142,12 @@ register_suite(BenchmarkSuite(
 ))
 ```
 
-| suite | backend | splits | tasks | replay baseline (3 episodes per task, 2026-10-26) |
-|---|---|---|---|---|
-| `tabletop-mujoco` | MuJoCo | `core` | pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright | task-macro 0.933 (pick_cube 2/3: its demo 0 fails on MuJoCo) |
+| suite | backend | splits | tasks |
+|---|---|---|---|
+| `tabletop-mujoco` | MuJoCo | `core` | pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright |
+
+The replay ceiling of every suite task on its backend is a row of the [leaderboard](leaderboard.md), from
+the committed result files; this page keeps no copy of it.
 
 Only tasks whose demos replay on the suite's backend belong in a suite. `bench health` is the gate.
 In `tabletop-mujoco` the demo budget tightens push_cube (216 steps), pull_cube (237) and
@@ -300,70 +307,11 @@ tier, with task and episode counts; a method scored on fewer tasks is starred) f
 rows with Wilson intervals. A policy declares its family with a class attribute (`family = "vla"`), which
 the result records under `policy["family"]`.
 
-Measured on 2026-11-27 (`bench matrix` output, 10 episodes per task; the suite protocol is 50):
+The numbers themselves are on the [leaderboard](leaderboard.md), generated from the committed result
+files (the first matrix, measured on 2026-11-27 with 10 episodes per task, is listed there as provisional);
+a second copy here would go stale.
 
-| method | privileged | agent-privileged | agent-skills | visual |
-|---|---|---|---|---|
-| llm-agent (agent) |  | 0.880 (5 tasks, 50 ep) | 0.120 (5 tasks, 50 ep) |  |
-| scripted (scripted) | 0.900 (5 tasks, 50 ep) |  |  |  |
-| hold | 0.000 (5 tasks, 50 ep) |  |  | 0.000 (5 tasks, 50 ep) |
-| openvla-7b[bridge_orig] |  |  |  | 0.000 (5 tasks, 50 ep) |
-| random | 0.000 (5 tasks, 50 ep) |  |  | 0.000 (5 tasks, 50 ep) |
-| replay | 0.960 (5 tasks, 50 ep) |  |  |  |
-
-`*`: fewer tasks than the full set; macros are not comparable across such cells.
-
-<details><summary>Per task, with 95 % Wilson intervals</summary>
-
-| task | method | privileged | agent-privileged | agent-skills | visual |
-|---|---|---|---|---|---|
-| lift_peg_upright | llm-agent (agent) |  | 0.700 [0.40, 0.89] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| lift_peg_upright | scripted (scripted) | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| lift_peg_upright | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| lift_peg_upright | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| pick_cube | llm-agent (agent) |  | 1.000 [0.72, 1.00] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| pick_cube | scripted (scripted) | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| pick_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pick_cube | replay | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| pull_cube | llm-agent (agent) |  | 0.800 [0.49, 0.94] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| pull_cube | scripted (scripted) | 0.700 [0.40, 0.89] n=10 |  |  |  |
-| pull_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| pull_cube | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| push_cube | llm-agent (agent) |  | 1.000 [0.72, 1.00] n=10 | 0.600 [0.31, 0.83] n=10 |  |
-| push_cube | scripted (scripted) | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| push_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| push_cube | replay | 1.000 [0.72, 1.00] n=10 |  |  |  |
-| stack_cube | llm-agent (agent) |  | 0.900 [0.60, 0.98] n=10 | 0.000 [0.00, 0.28] n=10 |  |
-| stack_cube | scripted (scripted) | 0.900 [0.60, 0.98] n=10 |  |  |  |
-| stack_cube | hold | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | openvla-7b[bridge_orig] |  |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | random | 0.000 [0.00, 0.28] n=10 |  |  | 0.000 [0.00, 0.28] n=10 |
-| stack_cube | replay | 0.900 [0.60, 0.98] n=10 |  |  |  |
-
-</details>
-
-Two rows were added on 2026-11-28 and live in `results/` (see the [leaderboard](leaderboard.md)): the **Isaac Sim 6
-twin** of the suite (replay 0.9 to 1.0 per task, the scripted skills 1.0 on pick, push and stack and 0.7 on pull with
-no change to the skills, so the matrix can carry an engine column), and the first **learned row**: a diffusion policy
-(`ddpm_dit`, `roboverse_learn/il`) trained for 100 epochs per task on scripted demos recorded with `bench record`
-(100 demos for pick, push and stack, 64 for pull, 48 for the peg) and scored under the `visual` tier with the
-collection camera, 20 episodes per task: push 1.00, pull 0.90, pick 0.75, peg 0.70, stack 0.20, macro 0.71. The
-ordering is informative in itself: the task the agent and the VLA found hardest from images (stack) is where the
-learned policy is weakest. The peg row has a story the gate now tells on its own: the shipped peg demos start the
-fingers at 1.0 in a 0 to 0.04 range (`bench health` reports them `invalid`), a policy trained on 48 demos collected
-from that start scored 0.55, and the policy trained on 83 demos recorded from the corrected start scores 0.70 from
-the corrected instances (`--demos`) and 0.00 from the shipped ones. An unphysical initial state is not a harder
-task; it is a different task, and the number says nothing until the state is fixed.
-
-What the matrix is meant to show, and what the first one does show: the replay ceiling and the scripted
+What the matrix is meant to show, and what the first one did show: the replay ceiling and the scripted
 oracle bound what a perfect perception stack could reach; the same agent drops from near the oracle to
 near zero when its object poses are taken away, which is the perception gap the `agent-skills` tier
 isolates; and a zero-shot generalist VLA on a robot and scene it never saw sits at the floor, so a
@@ -409,10 +357,17 @@ of the observation and gets back actions of shape `(num_envs, action_dim)`, or
 for each env. When some envs run out, it asks for the batch and gives the new rows only to those
 envs, so a chunked policy behaves per env as it does with `num_envs=1`.
 
-The server binds `127.0.0.1` unless `--host` says otherwise, and has no authentication. It serves
-connections on threads, drops a client that stalls for 30 seconds, and calls the policy under one
-lock. The client retries a request only when the connection was refused, so a `reset` or `act` the
-server may already have run is never sent twice. The policy sees observations as nested mappings of
+The server binds `127.0.0.1` unless `--host` says otherwise; `--token` (or `ROBOVERSE_BENCH_TOKEN` on
+both sides) makes it require `Authorization: Bearer` on every request, and it warns when bound beyond
+localhost without one. It serves connections on threads, drops a client that stalls for 30 seconds, and
+calls the policy under one lock. The client retries a request only when the connection was refused, so a
+`reset` or `act` the server may already have run is never sent twice. A 5xx, a time-out
+(`--policy-timeout`, default 180 s), a lost connection or a malformed reply is a `PolicyError`: the episodes
+in flight end as time-outs with the error recorded (`EpisodeResult.policy_error`) and the run goes on, until
+`--max-policy-errors` (default 3) consecutive failures abort it. `/act` replies may carry `usage` deltas
+(`llm_calls`, `llm_tokens`, `tool_calls`), summed by the client and recorded as self-reported, which is how
+the agent tiers' budgets work for a served policy. The observation and action contract, per tier, is the
+[policy server protocol](remote_protocol.md) page. The policy sees observations as nested mappings of
 tensors with attribute access and string keys. Lists of names such as `body_names` are skipped.
 A list of values, a string array or a key containing `/` is refused on the client rather than dropped. The simulator's scenario does not cross the wire, so
 `ctx.extras` is empty on the server. `--policy-url` cannot be combined with `--policy`,

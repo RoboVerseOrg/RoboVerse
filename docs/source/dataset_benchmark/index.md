@@ -4,65 +4,44 @@ orphan: true
 
 # Dataset and Benchmark
 
-This section documents the RoboVerse task suite, asset library, and evaluation protocols.
+RoboVerse ships tasks, robots, scenes and assets that run on several simulators, and one evaluation
+protocol that scores any policy on them under a declared information-access tier and writes a
+self-describing result file. This section is the map.
 
 ---
 
-## Quick Links
+## Start here
 
-### For Researchers
+- [Evaluate a policy in ten minutes](../start/evaluate_a_policy.md): install, score the baselines, plug in
+  your policy, submit a row.
+- [Benchmark](benchmark/overview.md): what is scored, how, and what a result file guarantees.
+- [Leaderboard](benchmark/leaderboard.md): generated from the committed result files; how a row enters.
+- [Benchmark usage](benchmark/usage.md): every command and option of `python -m metasim bench`.
+- [Policy server protocol](benchmark/remote_protocol.md): the observation and action contract a served
+  policy implements.
 
-- [Task Overview](tasks/overview.md) - How tasks are organised
-- [Task Inventory](tasks/inventory.md) - Every registered task, generated from the registry
-- [Benchmark Usage](benchmark/usage.md) - Run standardized evaluations
-- [Benchmark Results](benchmark/results.md) - Compare with state-of-the-art
+## Content
 
-### For Developers
-
-- [Robot Configurations](dataset/robots.md) - Available robot embodiments
-- [Object Assets](dataset/objects.md) - Object models and properties
-- [Scene Definitions](dataset/scenes.md) - Pre-built simulation scenes
-
----
-
-## Task Categories
-
-### Manipulation Tasks
-
-Single-arm and bimanual manipulation tasks including:
-
-- **Pick & Place**: Grasping and relocating objects
-- **Insertion**: Peg-in-hole and assembly tasks
-- **Tool Use**: Using tools to manipulate objects
-- **Articulated Objects**: Doors, drawers, buttons, switches
-
-### Locomotion Tasks
-
-Whole-body control and locomotion tasks:
-
-- **Walking**: Forward, backward, turning gaits
-- **Running**: High-speed locomotion
-- **Terrain Navigation**: Stairs, slopes, rough terrain
-- **Recovery**: Fall recovery and balance
-
-### Mobile Manipulation
-
-Combined navigation and manipulation:
-
-- **Fetch Tasks**: Navigate to object, pick, deliver
-- **Household Tasks**: Cleaning, organizing, cooking assistance
+- [Task overview](tasks/overview.md) and the generated [task inventory](tasks/inventory.md): every registered
+  task, with its module and package.
+- [Robots](dataset/robots.md): the robot configurations and what the robot kit measured on each engine.
+- [Objects](dataset/objects.md) and [scenes](dataset/scenes.md): the asset library.
+- Integrations: [LIBERO](integrations/libero.md), [ManiSkill](integrations/maniskill.md),
+  [mjlab](integrations/mjlab.md), [RoboTwin](integrations/robotwin.md), [SimplerEnv](integrations/simpler_env.md).
 
 ---
 
-## Benchmark Suite
+## Benchmark suites
 
-The RoboVerse Benchmark provides standardized evaluation protocols for:
+A suite is a fixed task list, in splits, under one protocol, scored task-macro. Only tasks whose demos
+replay on the suite's backend belong in one (`python -m metasim bench health` is the gate). The
+registered suites, as `python -m metasim bench suite list` prints them:
 
-| Benchmark | Tasks | Metrics | Purpose |
-|-----------|-------|---------|---------|
-| **RV-Manip** | 50 | Success Rate, SPL | Manipulation generalization |
-| **RV-Loco** | 20 | Distance, Energy | Locomotion efficiency |
-| **RV-Cross** | 30 | Transfer Success | Cross-embodiment transfer |
+| suite | backend | split | tasks | protocol |
+|---|---|---|---|---|
+| `tabletop-mujoco` | MuJoCo | `core` | `pick_cube`, `stack_cube`, `push_cube`, `pull_cube`, `lift_peg_upright` | 50 episodes per task, seed 0, episode cap 3x the 75th-percentile demo length clipped to the task's time-out, instructions from each task's prompt bank |
 
-See [Benchmark Overview](benchmark/overview.md) for detailed evaluation protocols.
-
+Every result of a suite run records the tier it was scored under (`privileged`, `visual`, `visual-depth`,
+`agent-skills`, `agent-planner`, `agent-privileged`), so the leaderboard compares methods within a tier
+column and never across. More suites are added by registering a `BenchmarkSuite` in `roboverse_pack/suites/`
+once their tasks pass the gate; the table above is the complete list today.

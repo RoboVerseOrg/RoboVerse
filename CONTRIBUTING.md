@@ -16,7 +16,7 @@ be under the Apache 2 License, as dictated by that
 
 Before making your first commit, please install pre-commit hooks:
 ```bash
-sudo apt install pre-commit
+python -m pip install pre-commit
 pre-commit install
 ```
 
@@ -24,7 +24,7 @@ And install the [ruff vscode extension](https://marketplace.visualstudio.com/ite
 
 The `.vscode/settings.json` is configured aligning with the pre-commit hooks. Whenever you save the file, it will be formatted automatically.
 
-To migrate new tasks, please refer to the [developer guide](https://roboverse.wiki/metasim/developer_guide/new_task).
+To add a task, follow [Add a task](docs/source/start/add_a_task.md) (register it, record its demos, pass the health gate); to add a robot, [Add a robot](docs/source/start/add_a_robot.md). A leaderboard row enters through `python -m metasim bench submit` and a pull request ([evaluate a policy](docs/source/start/evaluate_a_policy.md)).
 
 Branches, pull-request gates, versioning and the release checklist are defined in [`RELEASING.md`](./RELEASING.md); engineering rules in [`AGENTS.md`](./AGENTS.md).
 
