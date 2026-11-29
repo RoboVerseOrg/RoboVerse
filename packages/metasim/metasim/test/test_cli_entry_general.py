@@ -223,6 +223,12 @@ def test_summarize_matrix_and_validate_read_files_and_directories(tmp_path, caps
 
     assert cli.main(["bench", "matrix", str(d / "a.json"), str(d / "b.json")]) == 0
     assert "hold" in capsys.readouterr().out
+    assert cli.main(["bench", "summarize", "--json", str(d / "a.json"), str(d / "b.json")]) == 0
+    rows = json.loads(capsys.readouterr().out)
+    assert [(r["task"], r["successes"], r["episodes"]) for r in rows] == [("t_a", 1, 2), ("t_b", 2, 2)]
+    assert cli.main(["bench", "matrix", "--json", str(d / "a.json"), str(d / "b.json")]) == 0
+    cells = json.loads(capsys.readouterr().out)
+    assert cells["tasks"] == ["t_a", "t_b"] and cells["methods"][0]["macro"]["privileged"]["macro_success_rate"] == 0.75
 
     assert cli.main(["bench", "summarize", str(tmp_path / "empty")]) == 1
     assert "no result files found" in capsys.readouterr().err

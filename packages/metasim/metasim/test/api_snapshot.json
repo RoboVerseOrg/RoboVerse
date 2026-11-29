@@ -1883,6 +1883,22 @@
    ],
    "signature": "(results: 'list[BenchmarkResult]', *, tasks: 'Sequence[str] | None' = None) -> 'str'"
   },
+  "matrix_cells": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "results"
+    },
+    {
+     "default": true,
+     "kind": "KEYWORD_ONLY",
+     "name": "tasks"
+    }
+   ],
+   "signature": "(results: 'list[BenchmarkResult]', *, tasks: 'Sequence[str] | None' = None) -> 'dict[str, Any]'"
+  },
   "policy_identity": {
    "kind": "function",
    "params": [
@@ -1931,6 +1947,17 @@
     }
    ],
    "signature": "(episodes: 'list[EpisodeResult]', *, success_defined: 'bool' = True) -> 'dict[str, Any]'"
+  },
+  "summarize_rows": {
+   "kind": "function",
+   "params": [
+    {
+     "default": false,
+     "kind": "POSITIONAL_OR_KEYWORD",
+     "name": "results"
+    }
+   ],
+   "signature": "(results: 'list[BenchmarkResult]') -> 'list[dict[str, Any]]'"
   },
   "validate_result": {
    "kind": "function",

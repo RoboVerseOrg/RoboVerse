@@ -1378,3 +1378,69 @@ def test_summaries_pool_only_equals_and_name_checkpoints_apart():
     page = matrix([make("pi", robots=("bot",)), make("pi", robots=("other",))])
     assert "mixed protocols" in page
     assert escape_cell("a | b `c` <d> [e]") == "a \\| b \\`c\\` &lt;d&gt; \\[e\\]"
+
+
+def test_summarize_rows_and_matrix_cells_are_the_data_behind_the_tables():
+    import json
+
+    from metasim.bench import matrix, matrix_cells, summarize_rows
+    from metasim.bench.access import ACCESS_PROFILES
+
+    def make(name, task="t", successes=(True, False), access=None, family=None, sim="fake"):
+        protocol = EvalProtocol(episodes=len(successes), **({"access": access} if access else {})).to_dict()
+        policy = {"name": name, **({"family": family} if family else {})}
+        return BenchmarkResult(
+            task=task,
+            simulator=sim,
+            robots=["bot"],
+            num_envs=1,
+            protocol=protocol,
+            policy=policy,
+            episodes=[_episode(i, s) for i, s in enumerate(successes)],
+        )
+
+    visual = ACCESS_PROFILES["visual"]
+    results = [
+        make("hold"),
+        make("hold"),  # pooled with the first: same key, same identity
+        make("pi", family="il", successes=(True, True)),
+        make("pi", family="il", task="u", successes=(False, False)),
+        make("pi", family="il", access=visual, successes=(True, False, False, False)),
+    ]
+    rows = summarize_rows(results)
+    json.dumps(rows)  # plain data
+    hold = next(r for r in rows if r["policy"] == "hold")
+    assert hold["runs"] == 2 and hold["episodes"] == 4 and hold["successes"] == 2 and hold["success_rate"] == 0.5
+    assert hold["ci_low"] < 0.5 < hold["ci_high"] and hold["access"] == "privileged" and hold["revision"] == 2
+    assert {(r["policy"], r["task"], r["access"]) for r in rows} == {
+        ("hold", "t", "privileged"),
+        ("pi", "t", "privileged"),
+        ("pi", "u", "privileged"),
+        ("pi", "t", "visual"),
+    }
+
+    cells = matrix_cells(results)
+    json.dumps(cells)
+    assert cells["tiers"] == ["privileged", "visual"] and cells["tasks"] == ["t", "u"]
+    methods = {m["method"]: m for m in cells["methods"]}
+    assert methods["pi"]["family"] == "il" and methods["hold"]["family"] is None
+    assert methods["pi"]["macro"]["privileged"] == {
+        "macro_success_rate": 0.5,
+        "tasks": 2,
+        "episodes": 4,
+        "partial": False,
+    }
+    assert methods["pi"]["macro"]["visual"]["partial"] is True, "scored on one of two tasks"
+    assert methods["hold"]["macro"]["visual"] is None
+    assert methods["pi"]["tasks"]["visual"]["t"]["episodes"] == 4 and "ci_low" in methods["pi"]["tasks"]["visual"]["t"]
+    # the suite's task list widens what "partial" is judged against
+    assert matrix_cells(results, tasks=["t", "u", "w"])["methods"][0]["macro"]["privileged"]["partial"] is True
+    # the Markdown view says the same thing
+    page = matrix(results)
+    assert "| pi (il) | 0.500 (2 tasks, 4 ep) | 0.250* (1 tasks, 4 ep) |" in page
+    # a cell that received incomparable results is mixed in both views
+    other = make("pi")
+    other.robots = ["other"]
+    mixed = matrix_cells([make("pi"), other])
+    assert mixed["methods"][0]["macro"]["privileged"] == {"mixed": True}
+    assert mixed["methods"][0]["tasks"]["privileged"]["t"]["mixed"] is True

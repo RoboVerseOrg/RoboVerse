@@ -1154,24 +1154,25 @@ def _load_results(paths: list[str]):
 
 
 def _bench_summarize(args: argparse.Namespace) -> int:
-    from metasim.bench import summarize
+    from metasim.bench import summarize, summarize_rows
 
     results, bad = _load_results(args.paths)
     if not results:
         print("no result files found", file=sys.stderr)
         return 1
-    print(summarize(results))
+    print(json.dumps(summarize_rows(results), indent=2) if args.json else summarize(results))
     return 1 if bad else 0
 
 
 def _bench_matrix(args: argparse.Namespace) -> int:
-    from metasim.bench import matrix
+    from metasim.bench import get_suite, matrix, matrix_cells
 
     results, bad = _load_results(args.paths)
     if not results:
         print("no result files found", file=sys.stderr)
         return 1
-    print(matrix(results))
+    tasks = [entry.task for _, entry in get_suite(args.suite).entries()] if args.suite else None
+    print(json.dumps(matrix_cells(results, tasks=tasks), indent=2) if args.json else matrix(results, tasks=tasks))
     return 1 if bad else 0
 
 
@@ -1575,9 +1576,12 @@ def _add_bench(sub) -> None:
     h.set_defaults(func=_bench_health)
     s = bs.add_parser("summarize", help="pool result files / directories into a Markdown table")
     s.add_argument("paths", nargs="+")
+    s.add_argument("--json", action="store_true", help="the pooled rows as JSON instead of the Markdown table")
     s.set_defaults(func=_bench_summarize)
     mx = bs.add_parser("matrix", help="methods x access tiers: task-macro success from result files / directories")
     mx.add_argument("paths", nargs="+")
+    mx.add_argument("--suite", help="judge the macros against this suite's full task list, not only the tasks seen")
+    mx.add_argument("--json", action="store_true", help="the macro and per-task cells as JSON instead of Markdown")
     mx.set_defaults(func=_bench_matrix)
     v = bs.add_parser("validate", help="check result files (or every result file under a directory) against the schema")
     v.add_argument("paths", nargs="+", help="result files or directories (a submission directory under results/)")

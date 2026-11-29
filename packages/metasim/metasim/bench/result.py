@@ -425,21 +425,20 @@ def escape_cell(text: Any) -> str:
     return " ".join(out.split())
 
 
-def summarize(results: list[BenchmarkResult]) -> str:
-    """A Markdown table, one row per (comparable key, policy identity), pooled over the runs that share both.
+def summarize_rows(results: list[BenchmarkResult]) -> list[dict[str, Any]]:
+    """One row per (comparable key, policy identity), pooled over the runs that share both; plain data.
 
-    Runs of the same policy on the same task/robot/simulator/protocol (different seeds, different
-    machines) are pooled into one success rate with its Wilson interval, which is what a leaderboard
-    row is. Two policies that share a name but not a checkpoint are two rows (``name#<hash>``).
+    Runs of the same policy on the same task/robot/simulator/protocol (different seeds, different machines) are
+    pooled into one success rate with its Wilson interval, which is what a leaderboard row is. Two policies that
+    share a name but not a checkpoint are two rows (``policy`` is then ``name#<8 of the weights>``). ``success_rate``,
+    ``ci_low`` and ``ci_high`` are ``None`` when the row has no episode or when a run had no success predicate.
+    This is what ``summarize`` renders and what ``bench summarize --json`` writes.
     """
     groups: dict[tuple, list[BenchmarkResult]] = {}
     for r in results:
         groups.setdefault(result_key(r) + (policy_identity(r.policy),), []).append(r)
     labels = _policy_labels(results)
-    lines = [
-        "| task | robots | simulator | rule | access | policy | runs | episodes | success rate | 95% CI | mean steps |",
-        "|---|---|---|---|---|---|---|---|---|---|---|",
-    ]
+    rows = []
     for key in sorted(groups, key=lambda k: tuple(str(x) for x in k)):
         runs = groups[key]
         (
@@ -459,47 +458,85 @@ def summarize(results: list[BenchmarkResult]) -> str:
             access,
             identity,
         ) = key
-        policy = escape_cell(labels[identity])
-        access_label = _access_label(access)
         episodes = [e for r in runs for e in r.episodes]
         n = len(episodes)
         k = sum(1 for e in episodes if e.success)
-        low, high = wilson_interval(k, n)
         defined = all(r.notes.get("success_defined", True) for r in runs)
+        low, high = wilson_interval(k, n) if n and defined else (None, None)
+        rows.append({
+            "task": task,
+            "robots": list(robots),
+            "simulator": simulator,
+            "num_envs": num_envs,
+            "instance_pool_hash": pool_hash,
+            "revision": revision,
+            "success_rule": rule,
+            "hold_steps": hold,
+            "max_episode_steps": cap,
+            "instances": list(instances) if instances is not None else None,
+            "demo_budget_factor": budget,
+            "demo_budget_quantile": quantile,
+            "prompt_split": prompt_split,
+            "access": _access_label(access),
+            "policy": labels[identity],
+            "policy_name": identity[0],
+            "policy_weights": identity[1],
+            "runs": len(runs),
+            "episodes": n,
+            "successes": k,
+            "success_defined": defined,
+            "success_rate": k / n if n and defined else None,
+            "ci_low": low,
+            "ci_high": high,
+            "mean_steps": sum(e.steps for e in episodes) / n if n else None,
+        })
+    return rows
+
+
+def summarize(results: list[BenchmarkResult]) -> str:
+    """A Markdown table of ``summarize_rows``: one row per (comparable key, policy identity)."""
+    lines = [
+        "| task | robots | simulator | rule | access | policy | runs | episodes | success rate | 95% CI | mean steps |",
+        "|---|---|---|---|---|---|---|---|---|---|---|",
+    ]
+    for row in summarize_rows(results):
+        rule, hold, cap = row["success_rule"], row["hold_steps"], row["max_episode_steps"]
         rule_label = f"{rule}" + (f" x{hold}" if rule == "held" else "") + (f", cap {cap}" if cap else "")
-        if instances is not None:
-            rule_label += f", instances {list(instances)}"
-        if budget is not None:
-            rule_label += f", budget {budget:g}x p{round(100 * quantile)}"
-        if prompt_split != "canonical":
-            rule_label += f", prompts {prompt_split}"
-        if num_envs != 1:
-            rule_label += f", num_envs {num_envs}"
-        mean_steps = sum(e.steps for e in episodes) / n if n else 0.0
+        if row["instances"] is not None:
+            rule_label += f", instances {row['instances']}"
+        if row["demo_budget_factor"] is not None:
+            rule_label += f", budget {row['demo_budget_factor']:g}x p{round(100 * row['demo_budget_quantile'])}"
+        if row["prompt_split"] != "canonical":
+            rule_label += f", prompts {row['prompt_split']}"
+        if row["num_envs"] != 1:
+            rule_label += f", num_envs {row['num_envs']}"
         head = (
-            f"| {escape_cell(task)} | {escape_cell(', '.join(robots))} | {escape_cell(simulator)} | {rule_label} | {access_label} | "
-            f"{policy} | {len(runs)} | {n} |"
+            f"| {escape_cell(row['task'])} | {escape_cell(', '.join(row['robots']))} | {escape_cell(row['simulator'])} | "
+            f"{rule_label} | {row['access']} | {escape_cell(row['policy'])} | {row['runs']} | {row['episodes']} |"
         )
-        if not n:
+        if not row["episodes"]:
             lines.append(f"{head} - | - | - |")
-        elif not defined:
-            lines.append(f"{head} undefined | - | {mean_steps:.1f} |")
+        elif not row["success_defined"]:
+            lines.append(f"{head} undefined | - | {row['mean_steps']:.1f} |")
         else:
-            lines.append(f"{head} {k / n:.3f} | [{low:.3f}, {high:.3f}] | {mean_steps:.1f} |")
+            lines.append(
+                f"{head} {row['success_rate']:.3f} | [{row['ci_low']:.3f}, {row['ci_high']:.3f}] | {row['mean_steps']:.1f} |"
+            )
     return "\n".join(lines)
 
 
-def matrix(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None) -> str:
-    """Methods x information-access tiers: one Markdown table of task-macro success, then the per-task rows.
+def matrix_cells(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None) -> dict[str, Any]:
+    """Methods x information-access tiers as plain data: the task-macro cells and the per-task cells behind them.
 
     ``tasks`` is the full task list the macros are judged against (a suite's); by default the tasks seen in
     ``results``, so with every submission skipping the same task nothing would be marked partial.
 
-    Rows are policies (``policy.name``, with the recorded ``family`` when present; suffixed ``@<simulator>`` when the
-    results span several engines, which are never pooled), columns the access tiers the results were run under. A cell is the mean over tasks of each task's pooled success rate, with the
-    task count and the pooled episode count; a method evaluated on fewer tasks than another in the same column
-    is marked ``*`` so the macros are not read as comparable. The second table lists every task row with its
-    Wilson interval.
+    Methods are policy identities (``policy.name``, ``#<hash>`` when two checkpoints share a name on one task;
+    ``@<simulator>`` when the results span several engines, which are never pooled). A per-task cell is the
+    pooled success rate with its Wilson interval, or ``{"mixed": true}`` when the cell received results that are
+    not comparable (different robots, caps, instance pools, revisions or num_envs). A macro cell is the mean over
+    tasks of the task cells, ``partial`` when the method was scored on fewer tasks than the full set, absent
+    (``None``) when the method has no result under the tier, and ``{"mixed": true}`` when any of its task cells is.
     """
     cells: dict[tuple[str, str, str], tuple[int, int]] = {}
     protocols: dict[tuple[str, str, str], set[tuple]] = {}
@@ -507,11 +544,11 @@ def matrix(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None
     simulators = {str(result.simulator) for result in results}
     labels = _policy_labels(results)
     for result in results:
-        policy = escape_cell(labels[policy_identity(result.policy)])
+        policy = labels[policy_identity(result.policy)]
         if len(simulators) > 1:  # engines are never pooled: the same method on another engine is another row
-            policy = f"{policy} @{escape_cell(result.simulator)}"
+            policy = f"{policy} @{result.simulator}"
         if result.policy.get("family"):
-            families[policy] = escape_cell(result.policy["family"])
+            families[policy] = str(result.policy["family"])
         tier = _access_label(_access_key(result.protocol.get("access")))
         key = (policy, tier, result.task)
         wins, n = cells.get(key, (0, 0))
@@ -519,37 +556,71 @@ def matrix(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None
         # everything that makes two results comparable except what the row and column already say
         protocols.setdefault(key, set()).add(result_key(result)[1:-1])
     mixed = {key for key, keys in protocols.items() if len(keys) > 1}
-    if not cells:
-        return "no results"
-    if tasks is not None:
-        all_tasks = {str(t) for t in tasks} | {t for _, _, t in cells}
+    all_tasks = {t for _, _, t in cells} | ({str(t) for t in tasks} if tasks is not None else set())
     tiers = sorted({t for _, t, _ in cells}, key=lambda t: (t != "privileged", t))
     policies = sorted({p for p, _, _ in cells}, key=lambda p: (families.get(p, "~"), p))
-    if tasks is None:
-        all_tasks = {t for _, _, t in cells}
 
-    def label(policy: str) -> str:
-        return f"{policy} ({families[policy]})" if policy in families else policy
+    def task_cell(policy: str, tier: str, task: str) -> dict[str, Any] | None:
+        wins, n = cells.get((policy, tier, task), (0, 0))
+        if not n:
+            return None
+        if (policy, tier, task) in mixed:
+            return {"mixed": True, "episodes": n}
+        lo, hi = wilson_interval(wins, n)
+        return {"success_rate": wins / n, "ci_low": lo, "ci_high": hi, "episodes": n, "successes": wins}
+
+    methods = []
+    for policy in policies:
+        macros: dict[str, dict[str, Any] | None] = {}
+        per_task: dict[str, dict[str, dict[str, Any]]] = {}
+        for tier in tiers:
+            scored = {task: c for task in sorted(all_tasks) if (c := task_cell(policy, tier, task)) is not None}
+            if scored:
+                per_task[tier] = scored
+            if not scored:
+                macros[tier] = None
+            elif any(c.get("mixed") for c in scored.values()):
+                macros[tier] = {"mixed": True}
+            else:
+                macros[tier] = {
+                    "macro_success_rate": sum(c["success_rate"] for c in scored.values()) / len(scored),
+                    "tasks": len(scored),
+                    "episodes": sum(c["episodes"] for c in scored.values()),
+                    "partial": len(scored) < len(all_tasks),
+                }
+        methods.append({"method": policy, "family": families.get(policy), "macro": macros, "tasks": per_task})
+    return {"tiers": tiers, "tasks": sorted(all_tasks), "methods": methods}
+
+
+def matrix(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None) -> str:
+    """Methods x information-access tiers: one Markdown table of task-macro success, then the per-task rows.
+
+    The Markdown view of ``matrix_cells``. A macro cell is the mean over tasks of each task's pooled success rate,
+    with the task count and the pooled episode count; a method evaluated on fewer tasks than another in the same
+    column is marked ``*`` so the macros are not read as comparable. The second table lists every task row with
+    its Wilson interval.
+    """
+    data = matrix_cells(results, tasks=tasks)
+    tiers = data["tiers"]
+    if not data["methods"]:
+        return "no results"
+
+    def label(method: dict[str, Any]) -> str:
+        name = escape_cell(method["method"])
+        return f"{name} ({escape_cell(method['family'])})" if method["family"] else name
 
     lines = ["| method | " + " | ".join(tiers) + " |", "|---|" + "---|" * len(tiers)]
-    for policy in policies:
-        row = [label(policy)]
+    for method in data["methods"]:
+        row = [label(method)]
         for tier in tiers:
-            rates = [
-                (w / n, n)
-                for (p, t, k), (w, n) in cells.items()
-                if p == policy and t == tier and n and (p, t, k) not in mixed
-            ]
-            if any(key in mixed for key in cells if key[0] == policy and key[1] == tier):
-                row.append("mixed protocols")
-                continue
-            if not rates:
+            cell = method["macro"][tier]
+            if cell is None:
                 row.append("")
-                continue
-            macro = sum(r for r, _ in rates) / len(rates)
-            episodes = sum(n for _, n in rates)
-            partial = "*" if len(rates) < len(all_tasks) else ""
-            row.append(f"{macro:.3f}{partial} ({len(rates)} tasks, {episodes} ep)")
+            elif cell.get("mixed"):
+                row.append("mixed protocols")
+            else:
+                partial = "*" if cell["partial"] else ""
+                row.append(f"{cell['macro_success_rate']:.3f}{partial} ({cell['tasks']} tasks, {cell['episodes']} ep)")
         lines.append("| " + " | ".join(row) + " |")
     lines += [
         "",
@@ -559,22 +630,22 @@ def matrix(results: list[BenchmarkResult], *, tasks: Sequence[str] | None = None
         "",
     ]
     lines += ["| task | method | " + " | ".join(tiers) + " |", "|---|---|" + "---|" * len(tiers)]
-    for task in sorted(all_tasks):
-        for policy in policies:
-            row = [escape_cell(task), label(policy)]
+    for task in data["tasks"]:
+        for method in data["methods"]:
+            row = [escape_cell(task), label(method)]
             any_cell = False
             for tier in tiers:
-                wins, n = cells.get((policy, tier, task), (0, 0))
-                if not n:
+                cell = method["tasks"].get(tier, {}).get(task)
+                if cell is None:
                     row.append("")
                     continue
-                if (policy, tier, task) in mixed:
-                    row.append(f"mixed protocols (n={n})")
-                    any_cell = True
-                    continue
-                lo, hi = wilson_interval(wins, n)
-                row.append(f"{wins / n:.3f} [{lo:.2f}, {hi:.2f}] n={n}")
                 any_cell = True
+                if cell.get("mixed"):
+                    row.append(f"mixed protocols (n={cell['episodes']})")
+                else:
+                    row.append(
+                        f"{cell['success_rate']:.3f} [{cell['ci_low']:.2f}, {cell['ci_high']:.2f}] n={cell['episodes']}"
+                    )
             if any_cell:
                 lines.append("| " + " | ".join(row) + " |")
     return "\n".join(lines)

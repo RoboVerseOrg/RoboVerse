@@ -307,8 +307,11 @@ python -m metasim bench matrix bench_results/suites/tabletop-mujoco/*/     # met
 
 `bench matrix` pools every result file it is given into one table (task-macro success per method and
 tier, with task and episode counts; a method scored on fewer tasks is starred) followed by the per-task
-rows with Wilson intervals. A policy declares its family with a class attribute (`family = "vla"`), which
-the result records under `policy["family"]`.
+rows with Wilson intervals. `--suite <name>` judges the macros against the suite's full task list rather
+than the tasks seen, and `--json` (on `bench summarize` too) writes the cells and rows as data
+(`metasim.bench.matrix_cells`, `metasim.bench.summarize_rows`) for a nightly job or a plotting script.
+A policy declares its family with a class attribute (`family = "vla"`), which the result records under
+`policy["family"]`.
 
 The numbers themselves are on the [leaderboard](leaderboard.md), generated from the committed result
 files (the first matrix, measured on 2026-11-27 with 10 episodes per task, is listed there as provisional);
