@@ -7,6 +7,7 @@ library tests; this file is where it shows.
 
 from __future__ import annotations
 
+import argparse
 import json
 from types import SimpleNamespace
 
@@ -173,6 +174,51 @@ def test_bench_submit_assembles_and_checks_a_submission(suite, tmp_path, capsys)
     assert cli.main(bad_argv + ["--force", "--provisional", "scored before the gate existed"]) == 0
     marker = results_dir / "cli-test" / "2026-12-02-dirty" / "PROVISIONAL.md"
     assert marker.read_text() == "scored before the gate existed\n"
+
+    # two output directories of one policy (two seeds) share every basename: both land, under their directory's name
+    seed1 = tmp_path / "seed1"
+    result("t_a").save(seed1 / "core__t_a__bot__hold.json")
+    result("t_b").save(seed1 / "core__t_b__bot__hold.json")
+    two = ["bench", "submit", str(run_dir), str(seed1), "--suite", "cli-test", "--name", "2026-12-03-two"]
+    assert cli.main(two + ["--results-dir", str(results_dir)]) == 0
+    copied = sorted(p.name for p in (results_dir / "cli-test" / "2026-12-03-two").iterdir())
+    assert copied == [
+        "run__core__t_a__bot__hold.json",
+        "run__core__t_b__bot__hold.json",
+        "seed1__core__t_a__bot__hold.json",
+        "seed1__core__t_b__bot__hold.json",
+    ]
+    assert "| hold | 2 | 2 |" in capsys.readouterr().out, "both runs are pooled"
+    # --force adds to a submission, but a file with other contents is never replaced, and the clash is found
+    # before anything is copied
+    clash_dir = results_dir / "cli-test" / "2026-12-04-clash"
+    clash_dir.mkdir(parents=True)
+    (clash_dir / "core__t_a__bot__hold.json").write_text("{}")
+    (clash_dir / "PROVISIONAL.md").write_text("x\n")
+    clash = ["bench", "submit", str(run_dir), "--suite", "cli-test", "--name", "2026-12-04-clash", "--force"]
+    with pytest.raises(SystemExit, match="exists with other contents"):
+        cli.main(clash + ["--results-dir", str(results_dir)])
+    assert sorted(p.name for p in clash_dir.iterdir()) == ["PROVISIONAL.md", "core__t_a__bot__hold.json"], (
+        "nothing was copied"
+    )
+    (clash_dir / "core__t_a__bot__hold.json").unlink()
+    assert cli.main(clash + ["--results-dir", str(results_dir)]) == 0, "--force adds the files to the submission"
+    assert len(list(clash_dir.glob("*.json"))) == 2
+
+
+def test_checkpoint_url_is_recorded_with_the_hash(tmp_path):
+    """A leaderboard row of a learned policy needs the weights' hash and where to fetch them; the CLI records both."""
+    ckpt = tmp_path / "w.pt"
+    ckpt.write_bytes(b"weights")
+    base = dict(policy="hold", policy_url=None, policy_arg=None, checkpoint=None, checkpoint_url=None)
+    _, info = cli._make_policy(argparse.Namespace(**base))
+    assert "checkpoint_url" not in info and "checkpoint" not in info
+    _, info = cli._make_policy(
+        argparse.Namespace(**{**base, "checkpoint": str(ckpt), "checkpoint_url": "https://x/w.pt"})
+    )
+    assert info["checkpoint_url"] == "https://x/w.pt" and len(info["checkpoint_sha256"]) == 64
+    with pytest.raises(SystemExit, match="--checkpoint-url names where the weights live"):
+        cli._make_policy(argparse.Namespace(**{**base, "checkpoint_url": "https://x/w.pt"}))
 
 
 def test_bench_access_lists_every_preset(capsys):

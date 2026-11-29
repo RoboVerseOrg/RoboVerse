@@ -1444,3 +1444,38 @@ def test_summarize_rows_and_matrix_cells_are_the_data_behind_the_tables():
     mixed = matrix_cells([make("pi"), other])
     assert mixed["methods"][0]["macro"]["privileged"] == {"mixed": True}
     assert mixed["methods"][0]["tasks"]["privileged"]["t"]["mixed"] is True
+
+
+def test_evaluate_refuses_a_name_the_result_file_could_not_carry():
+    env = _ScriptedEnv(1, schedule=[(1, 2, True)])
+    policy = HoldPolicy()
+    policy.name = "Diffusion Policy v2"  # a space: validate_result would refuse the saved file after the run
+    with pytest.raises(ValueError, match=r"policy name 'Diffusion Policy v2' is not a result-file name"):
+        evaluate(env, policy, EvalProtocol(episodes=1))
+    with pytest.raises(ValueError, match=r"task name 'my task' is not"):
+        evaluate(env, HoldPolicy(), EvalProtocol(episodes=1), task_name="my task")
+
+
+def test_demo_file_is_resolved_by_the_loaders_rule(tmp_path, monkeypatch):
+    """A directory's demo file is whatever the loader would pick (``<robot>_v2.pkl`` too), not only ``_v2.pkl.gz``."""
+    from metasim.bench.evaluator import _demo_file
+    from metasim.utils.trajectory import resolve_demo_file
+
+    folder = tmp_path / "roboverse_data" / "trajs" / "t" / "v2"
+    folder.mkdir(parents=True)
+    (folder / "bot_v2.pkl").write_bytes(b"demo")
+    monkeypatch.chdir(tmp_path)
+    configured, path = resolve_demo_file("roboverse_data/trajs/t/v2", ["bot"])
+    assert configured == "roboverse_data/trajs/t/v2/bot_v2.pkl" and path.resolve() == folder / "bot_v2.pkl"
+    assert resolve_demo_file("roboverse_data/trajs/t/v2", ["other"]) is None
+    configured, path = resolve_demo_file("roboverse_data/trajs/t/v2/bot_v2.pkl", [])
+    assert configured == "roboverse_data/trajs/t/v2/bot_v2.pkl" and path.resolve() == folder / "bot_v2.pkl"
+    # ROBOVERSE_DATA_DIR replaces the roboverse_data/ root for directories as it does for files
+    monkeypatch.chdir(tmp_path.parent)
+    monkeypatch.setenv("ROBOVERSE_DATA_DIR", str(tmp_path / "roboverse_data"))
+    assert resolve_demo_file("roboverse_data/trajs/t/v2", ["bot"])[1].resolve() == folder / "bot_v2.pkl"
+    env = _ScriptedEnv(1, schedule=[(1, 2, True)])
+    env.traj_filepath = "roboverse_data/trajs/t/v2"
+    env.scenario = SimpleNamespace(robots=[SimpleNamespace(name="bot")])
+    note = _demo_file(env)
+    assert note["path"] == "roboverse_data/trajs/t/v2/bot_v2.pkl" and note["bytes"] == 4 and len(note["sha256"]) == 64

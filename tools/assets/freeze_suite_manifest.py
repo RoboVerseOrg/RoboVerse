@@ -53,7 +53,7 @@ def collect(suite_name: str, *, sim: str | None, device: str) -> dict:
     from metasim.bench import get_suite
     from metasim.task.registry import get_task_class
     from metasim.utils.parse_util import extract_paths_from_mjcf
-    from metasim.utils.trajectory import _asset_files, _resolve_asset
+    from metasim.utils.trajectory import _asset_files, resolve_demo_file, scenario_entities
 
     suite = get_suite(suite_name)
     sim = sim or suite.simulator
@@ -75,7 +75,9 @@ def collect(suite_name: str, *, sim: str | None, device: str) -> dict:
         env = cls(scenario, device)
         try:
             loaded: list[str] = []
-            for cfg in list(scenario.robots) + list(scenario.objects):
+            # the launched handler's scenario, the one provenance hashes: a task may add objects or a scene on construction
+            launched = getattr(getattr(env, "handler", None), "scenario", None) or scenario
+            for cfg in scenario_entities(launched):
                 files, unresolved = _asset_files(cfg, sim)
                 if unresolved:
                     raise SystemExit(f"{entry.task}: asset(s) of {cfg.name!r} not on this machine: {unresolved}")
@@ -89,12 +91,9 @@ def collect(suite_name: str, *, sim: str | None, device: str) -> dict:
             demo = None
             traj = getattr(env, "traj_filepath", None)
             if isinstance(traj, str) and traj:
-                candidates = [traj] + [str(Path(traj) / f"{r.name}_v2.pkl.gz") for r in scenario.robots]
-                for candidate in candidates:
-                    found = _resolve_asset(candidate)
-                    if found is not None and found.is_file():
-                        demo = add(candidate, found)
-                        break
+                found = resolve_demo_file(traj, [r.name for r in launched.robots])
+                if found is not None:
+                    demo = add(*found)
                 if demo is None:
                     raise SystemExit(
                         f"{entry.task}: demo file {traj} is not on this machine; run the task once to fetch it"

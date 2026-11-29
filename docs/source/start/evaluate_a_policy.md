@@ -76,7 +76,8 @@ class MyPolicy:
 ```
 
 ```bash
-python -m metasim bench run --task pick_cube --sim mujoco --policy my_pkg.my_module:MyPolicy --checkpoint ckpt.pt
+python -m metasim bench run --task pick_cube --sim mujoco --policy my_pkg.my_module:MyPolicy --checkpoint ckpt.pt \
+    --checkpoint-url https://huggingface.co/my-org/my-policy/resolve/main/ckpt.pt   # where the hashed weights live
 ```
 
 A model that lives in another environment (its own torch, its own CUDA) is served instead; the
@@ -135,7 +136,11 @@ git add results/tabletop-mujoco/2026-12-01-my-policy docs/source/dataset_benchma
 
 Then open a pull request. `bench submit` copies the result files into `results/<suite>/<date>-<name>/` and
 runs the checks the page build runs: the suite's protocol on the suite's backend, a clean commit, the
-recorded command and instance-pool hash, and the policy's weights (`--checkpoint` on `bench serve`, or
-`model` / `model_revision` in the policy's metadata). A run that cannot meet them can still be listed, apart
-and unranked, with `--provisional "<why>"`. Videos stay out of the repository; keep them with your release.
-The nightly runner re-runs submissions and the page shows the outcome next to each one.
+recorded command and instance-pool hash, and the policy's weights (`--checkpoint` with `--checkpoint-url` on
+the run, or on `bench serve`; or `model` / `model_revision` in the policy's metadata). Two output directories
+of one policy (two seeds) are both kept, under their directory's name. A run that cannot meet the checks can
+still be listed, apart and unranked, with `--provisional "<why>"`. Videos stay out of the repository; keep them
+with your release. A weekly job re-runs every reproducible submission from its files inside the evaluation
+image (`tools/bench/verify_submission.py`) and the page shows the outcome next to each one; a served policy
+is re-run only where its server runs, so a submitter can run the same tool against their own server and
+commit the record.

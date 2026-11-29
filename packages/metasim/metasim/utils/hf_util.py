@@ -39,7 +39,8 @@ HUB_REVISION: str | None = os.environ.get("ROBOVERSE_HUB_REVISION") or None
 Assets on the Hub can change under a path. A benchmark run that must be reproducible pins the revision: a
 suite's asset manifest carries it and ``bench suite run`` applies it (:func:`set_hub_revision`), the
 ``ROBOVERSE_HUB_REVISION`` environment variable sets it for a whole process, and every result records it in
-its provenance (``provenance.hub``).
+its provenance (``provenance.hub``). The revision is a commit of :data:`REPO_ID`; the mirror repos in
+:data:`DATA_REPO_IDS` are read at their default branch.
 """
 
 
@@ -54,8 +55,13 @@ def hub_revision() -> str | None:
     return HUB_REVISION
 
 
-def _revision_kwargs() -> dict[str, str]:
-    return {"revision": HUB_REVISION} if HUB_REVISION else {}
+def _revision_kwargs(repo_id: str) -> dict[str, str]:
+    """The ``revision=`` to pass for ``repo_id``: the pin applies to :data:`REPO_ID`, whose commit it names.
+
+    A commit sha of one repository does not exist in another, so the mirror repos are read at their default
+    branch; a suite's manifest hashes catch a file that differs there.
+    """
+    return {"revision": HUB_REVISION} if HUB_REVISION and repo_id == REPO_ID else {}
 
 
 _UPSTREAM_MIRRORS: dict[str, str] = {}
@@ -176,7 +182,7 @@ def _fetch_companions(filepath: str) -> None:
                     filename=relpath_posix,
                     repo_type="dataset",
                     local_dir=LOCAL_DIR,
-                    **_revision_kwargs(),
+                    **_revision_kwargs(repo_id),
                 )
                 continue
             upstream_url = _upstream_url(relpath_posix)
@@ -209,7 +215,7 @@ def _find_data_repo(relpath_posix: str, *, is_optional_file: bool = False) -> st
     errors: list[tuple[str, Exception]] = []
     for repo_id in DATA_REPO_IDS:
         try:
-            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset", **_revision_kwargs()):
+            if hf_api.file_exists(repo_id, relpath_posix, repo_type="dataset", **_revision_kwargs(repo_id)):
                 return repo_id
         except Exception as exc:
             errors.append((repo_id, exc))
@@ -316,7 +322,11 @@ def _download_tree(relpath_posix: str) -> bool:
         try:
             entries = list(
                 hf_api.list_repo_tree(
-                    repo_id, path_in_repo=relpath_posix, repo_type="dataset", recursive=True, **_revision_kwargs()
+                    repo_id,
+                    path_in_repo=relpath_posix,
+                    repo_type="dataset",
+                    recursive=True,
+                    **_revision_kwargs(repo_id),
                 )
             )
         except Exception as exc:  # the folder is absent from this repo, or the repo is unreachable: try the next
@@ -327,7 +337,7 @@ def _download_tree(relpath_posix: str) -> bool:
             continue
         for path in files:
             hf_hub_download(
-                repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR, **_revision_kwargs()
+                repo_id=repo_id, filename=path, repo_type="dataset", local_dir=LOCAL_DIR, **_revision_kwargs(repo_id)
             )
         log.info(f"Folder {relpath_posix} ({len(files)} file(s)) downloaded from the HuggingFace dataset {repo_id}.")
         return True
@@ -424,7 +434,7 @@ def check_and_download_single(filepath: str):
                 filename=relpath_posix,
                 repo_type="dataset",
                 local_dir=LOCAL_DIR,
-                **_revision_kwargs(),
+                **_revision_kwargs(repo_id),
             )
             log.info(
                 f"File {filepath} downloaded from the HuggingFace dataset {repo_id}"

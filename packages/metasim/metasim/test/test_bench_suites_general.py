@@ -389,7 +389,7 @@ def test_remote_handshake_and_server_errors(served):
     # ... until the failures look systematic
     from metasim.bench import PolicyError
 
-    with pytest.raises(PolicyError, match="3 consecutive policy failures"):
+    with pytest.raises(PolicyError, match="2 consecutive policy failures"):
         evaluate(env, RemotePolicy(broken.url), EvalProtocol(episodes=5), max_policy_errors=2)
     with pytest.raises(ConnectionError):
         RemotePolicy("http://127.0.0.1:9", retries=0, timeout=2)
@@ -442,9 +442,14 @@ def test_hub_revision_is_pinnable_and_reaches_every_download(monkeypatch):
 
     monkeypatch.setattr(hf_util.hf_api, "list_repo_tree", list_repo_tree)
     monkeypatch.setattr(hf_util, "HUB_REVISION", None)
-    assert hf_util._revision_kwargs() == {}
+    assert hf_util._revision_kwargs(hf_util.REPO_ID) == {}
     hf_util.set_hub_revision("deadbeef")
-    assert hf_util.hub_revision() == "deadbeef" and hf_util._revision_kwargs() == {"revision": "deadbeef"}
+    assert hf_util.hub_revision() == "deadbeef" and hf_util._revision_kwargs(hf_util.REPO_ID) == {
+        "revision": "deadbeef"
+    }
+    assert hf_util._revision_kwargs("SomaStacksOrg/roboverse_data") == {}, (
+        "a commit of REPO_ID does not exist in a mirror"
+    )
     assert hf_util._download_tree("trajs/t/v2") is True
     assert listed and all(kw.get("revision") == "deadbeef" for kw in listed)
     assert seen and all(kw.get("revision") == "deadbeef" for kw in seen)

@@ -41,6 +41,7 @@ long as it reads tensors only. Mapping keys arrive as strings.
 from __future__ import annotations
 
 import dataclasses
+import hmac
 import http.client
 import io
 import json
@@ -453,7 +454,7 @@ class PolicyServer:
             def _authorised(self) -> bool:
                 if not server.token:
                     return True
-                if self.headers.get("Authorization") == f"Bearer {server.token}":
+                if hmac.compare_digest(self.headers.get("Authorization") or "", f"Bearer {server.token}"):
                     return True
                 self._reply(401, {"error": "this policy server requires `Authorization: Bearer <token>`"})
                 return False

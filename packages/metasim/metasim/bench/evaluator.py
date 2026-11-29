@@ -29,7 +29,7 @@ from .instances import TaskInstance, demo_budget, expects_instances, instance_po
 from .policy import Policy, PolicyContext, PolicyError
 from .prompts import DRAW_REVISION, task_prompt_bank
 from .protocol import EvalProtocol
-from .result import BenchmarkResult, EpisodeResult
+from .result import NAME_PATTERN, BenchmarkResult, EpisodeResult
 
 
 @dataclasses.dataclass
@@ -341,6 +341,8 @@ def evaluate(
         )
     pool = instance_pool(env)
     name = task_name or type(env).__name__
+    robot_names = [r.name for r in (getattr(getattr(env, "scenario", None), "robots", None) or [])]
+    _check_names(name, robot_names, getattr(policy, "name", type(policy).__name__))
     if not pool and expects_instances(env) and not allow_default_instances:
         raise ValueError(
             f"{name}: no demo file at {env.traj_filepath} could be read, so its instances are unknown; a run on default "
@@ -491,7 +493,7 @@ def evaluate(
             for env_id in failed:
                 running[env_id].policy_time_s += spent
                 finish(env_id, running[env_id], terminated=False, time_out=True, over_time=False, error=message)
-            if consecutive_errors > max_policy_errors:
+            if consecutive_errors >= max_policy_errors:
                 raise PolicyError(
                     f"{consecutive_errors} consecutive policy failures (max_policy_errors={max_policy_errors}); "
                     f"last: {message}"
@@ -627,27 +629,32 @@ def _usage_number(value: Any) -> int | float | None:
     return value if math.isfinite(value) else None
 
 
+def _check_names(task: str, robots: list[str], policy: str) -> None:
+    """Refuse, before the first episode, a name the result file could not carry (``validate_result`` would refuse it)."""
+    for what, value in (("task", task), ("policy", policy), *(("robot", r) for r in robots)):
+        if not isinstance(value, str) or not NAME_PATTERN.match(value):
+            raise ValueError(
+                f"bench: the {what} name {value!r} is not a result-file name (letters, digits, `_ . + : - [ ]`, at most "
+                "80 characters); rename it before running, the result could not be saved or loaded"
+            )
+
+
 def _demo_file(env) -> dict[str, Any] | None:
     """``{"path", "sha256", "bytes"}`` of the demo file the instances came from, or None when the task has none here.
 
-    A task may name a directory (``trajs/<task>/v2``); the file is then the robot's own (``<robot>_v2.pkl.gz``).
+    A task may name a directory (``trajs/<task>/v2``); the file is then the robot's own, found by the loader's rule.
     """
     traj = getattr(env, "traj_filepath", None)
     if not isinstance(traj, str) or not traj:
         return None
-    from pathlib import Path
+    from metasim.utils.trajectory import _sha256, resolve_demo_file
 
-    from metasim.utils.trajectory import _resolve_asset, _sha256
-
-    candidates = [traj]
-    robots = list(getattr(getattr(env, "scenario", None), "robots", None) or [])
-    for robot in robots:
-        candidates.append(str(Path(traj) / f"{robot.name}_v2.pkl.gz"))
-    for candidate in candidates:
-        path = _resolve_asset(candidate)
-        if path is not None and path.is_file():
-            return {"path": candidate, "sha256": _sha256(path), "bytes": path.stat().st_size}
-    return None
+    robots = [r.name for r in (getattr(getattr(env, "scenario", None), "robots", None) or [])]
+    found = resolve_demo_file(traj, robots)
+    if found is None:
+        return None
+    configured, path = found
+    return {"path": configured, "sha256": _sha256(path), "bytes": path.stat().st_size}
 
 
 def _provenance(env, seed: int) -> dict[str, Any]:

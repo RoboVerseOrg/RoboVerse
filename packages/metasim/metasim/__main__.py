@@ -19,6 +19,7 @@ import json
 import os
 import re
 import sys
+from pathlib import Path
 
 from metasim.constants import SimType
 from metasim.sim._versions import BACKEND_REQUIREMENTS, doctor, format_reports
@@ -206,11 +207,16 @@ def _make_policy(args: argparse.Namespace):
     except (ValueError, TypeError, ImportError, AttributeError) as err:
         raise SystemExit(f"cannot build policy {args.policy!r}: {err}") from err
     policy_info = {"spec": args.policy, "args": policy_kwargs}
+    checkpoint_url = getattr(args, "checkpoint_url", None)
+    if checkpoint_url and not args.checkpoint:
+        raise SystemExit("--checkpoint-url names where the weights live; pass the weights themselves with --checkpoint")
     if args.checkpoint:
         try:
             policy_info.update({"checkpoint": args.checkpoint, "checkpoint_sha256": checkpoint_sha256(args.checkpoint)})
         except FileNotFoundError as err:
             raise SystemExit(f"--checkpoint: {err}") from err
+        if checkpoint_url:
+            policy_info["checkpoint_url"] = checkpoint_url
     return policy, policy_info
 
 
@@ -349,7 +355,6 @@ def _bench_run(args: argparse.Namespace) -> int:
 def _demos_note(demos: str) -> dict:
     """``notes["demos"]`` for a ``--demos`` override: the path with the file's sha256 and size, so the run is reproducible."""
     import hashlib
-    from pathlib import Path
 
     path = Path(demos)
     files = sorted(f for f in path.rglob("*") if f.is_file()) if path.is_dir() else [path]
@@ -488,7 +493,9 @@ def _bench_serve(args: argparse.Namespace) -> int:
     from metasim.bench import PolicyServer
 
     policy, policy_info = _make_policy(argparse.Namespace(**{**vars(args), "policy_url": None}))
-    metadata = {k: v for k, v in policy_info.items() if k in ("spec", "checkpoint", "checkpoint_sha256")}
+    metadata = {
+        k: v for k, v in policy_info.items() if k in ("spec", "checkpoint", "checkpoint_sha256", "checkpoint_url")
+    }
     metadata.update(_parse_kv(args.metadata))
     server = PolicyServer(
         policy, host=args.host, port=args.port, device=args.device or "cpu", metadata=metadata, token=args.token
@@ -622,6 +629,8 @@ def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, ou
             cmd += ["--policy-arg", kv]
         if args.checkpoint:
             cmd += ["--checkpoint", args.checkpoint]
+        if getattr(args, "checkpoint_url", None):
+            cmd += ["--checkpoint-url", args.checkpoint_url]
     if args.device:
         cmd += ["--device", args.device]
     cmd += ["--max-policy-errors", str(getattr(args, "max_policy_errors", 3))]
@@ -1135,8 +1144,6 @@ _REPORT_FILES = frozenset({"suite.json", "errors.json", "health.json"})
 
 def _load_results(paths: list[str]):
     """Result files from paths and directories (every ``*.json`` below, minus report files); unreadable ones are skipped."""
-    from pathlib import Path
-
     from metasim.bench import BenchmarkResult
 
     files = []
@@ -1183,8 +1190,6 @@ def _bench_validate(args: argparse.Namespace) -> int:
     (``metasim.bench.submission_problems``): the suite's protocol and backend, a clean commit, the recorded command
     and instance pool, the policy's weights. ``--json`` prints one object per file instead of the lines.
     """
-    from pathlib import Path
-
     from metasim.bench import BenchmarkResult, submission_problems, validate_result
 
     suite = None
@@ -1228,6 +1233,30 @@ def _bench_validate(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def _submission_destinations(files: list[Path], target: Path) -> dict[Path, Path]:
+    """Where each result file lands: its own name, or ``<source dir>__<name>`` when two sources share a basename.
+
+    ``bench suite run`` writes fixed names, so two output directories (two seeds, two machines) of one policy
+    collide file for file; both runs belong in the submission, and a copy must not replace the other.
+    """
+    by_name: dict[str, list[Path]] = {}
+    for f in files:
+        by_name.setdefault(f.name, []).append(f)
+    destinations: dict[Path, Path] = {}
+    for name, sources in by_name.items():
+        if len(sources) == 1:
+            destinations[sources[0]] = target / name
+            continue
+        for f in sources:
+            destinations[f] = target / f"{f.resolve().parent.name}__{name}"
+    taken: dict[Path, Path] = {}
+    for f, dest in destinations.items():
+        if dest in taken:
+            raise SystemExit(f"{f} and {taken[dest]} would both be copied to {dest}; give them distinct directories")
+        taken[dest] = f
+    return destinations
+
+
 def _bench_submit(args: argparse.Namespace) -> int:
     """``bench submit``: assemble a leaderboard submission directory from result files and check it the way the build will.
 
@@ -1238,7 +1267,6 @@ def _bench_submit(args: argparse.Namespace) -> int:
     """
     import re
     import shutil
-    from pathlib import Path
 
     from metasim.bench import BenchmarkResult, get_suite, matrix, submission_problems, summarize, validate_result
 
@@ -1264,6 +1292,13 @@ def _bench_submit(args: argparse.Namespace) -> int:
     target = Path(args.results_dir) / suite.name / args.name
     if target.exists() and any(target.iterdir()) and not args.force:
         raise SystemExit(f"{target} exists and is not empty; pass --force to add to it")
+    destinations = _submission_destinations(files, target)
+    for f, dest in destinations.items():  # every clash is known before the first copy: no half-built submission
+        if dest.exists() and dest.read_bytes() != f.read_bytes():
+            raise SystemExit(
+                f"{dest} exists with other contents; a copy would lose that run. Put the new files in a directory with "
+                "another name (the copy is then prefixed with it), or remove the old file deliberately"
+            )
     target.mkdir(parents=True, exist_ok=True)
     results, failures = [], 0
     for f in files:
@@ -1275,9 +1310,7 @@ def _bench_submit(args: argparse.Namespace) -> int:
             problems = submission_problems(result, suite)
         except ValueError as err:
             problems, result = [str(err)], None
-        dest = target / f.name
-        if dest.exists() and dest.read_bytes() != f.read_bytes() and not args.force:
-            raise SystemExit(f"{dest} exists with other contents; pass --force to overwrite")
+        dest = destinations[f]
         shutil.copyfile(f, dest)
         if problems:
             failures += 1
@@ -1363,7 +1396,7 @@ def _add_remote_args(parser) -> None:
         default=3,
         metavar="N",
         help="a policy failure (time-out, 5xx, crash) ends the episodes in flight as time-outs and the run goes on; "
-        "after N consecutive failures the run aborts (default 3)",
+        "the Nth consecutive failure aborts the run",
     )
 
 
@@ -1393,6 +1426,10 @@ def _add_bench(sub) -> None:
     r.add_argument("--policy", default="hold", help=f"one of {list(_BUILTIN_POLICIES)} or 'pkg.module:attr'")
     r.add_argument("--policy-arg", action="append", metavar="KEY=VALUE", help="constructor argument (repeatable)")
     r.add_argument("--checkpoint", help="checkpoint path; passed to the policy and hashed into the result")
+    r.add_argument(
+        "--checkpoint-url",
+        help="where the checkpoint can be fetched; recorded with its hash (a leaderboard row needs it)",
+    )
     r.add_argument("--success-rule", choices=_SUCCESS_RULES, default="first")
     r.add_argument("--hold-steps", type=int, default=1)
     r.add_argument("--max-steps", type=int, help="evaluator-side episode cap (default: the task's)")
@@ -1466,6 +1503,7 @@ def _add_bench(sub) -> None:
     sv.add_argument("--policy", required=True, help=f"one of {list(_BUILTIN_POLICIES)} or 'pkg.module:attr'")
     sv.add_argument("--policy-arg", action="append", metavar="KEY=VALUE", help="constructor argument (repeatable)")
     sv.add_argument("--checkpoint", help="checkpoint path; passed to the policy and reported in the metadata")
+    sv.add_argument("--checkpoint-url", help="where the checkpoint can be fetched; reported with its hash")
     sv.add_argument("--host", default="127.0.0.1", help="interface to bind (default: this machine only)")
     sv.add_argument("--port", type=int, default=8000)
     sv.add_argument("--device", help="torch device the policy runs on (default cpu)")
@@ -1505,6 +1543,10 @@ def _add_bench(sub) -> None:
     sr.add_argument("--policy", default="hold", help=f"one of {list(_BUILTIN_POLICIES)} or 'pkg.module:attr'")
     sr.add_argument("--policy-arg", action="append", metavar="KEY=VALUE", help="constructor argument (repeatable)")
     sr.add_argument("--checkpoint", help="checkpoint path; passed to the policy and hashed into the results")
+    sr.add_argument(
+        "--checkpoint-url",
+        help="where the checkpoint can be fetched; recorded with its hash (a leaderboard row needs it)",
+    )
     sr.add_argument("--access", help="information-access tier for every task (preset name or JSON file)")
     sr.add_argument(
         "--camera",
