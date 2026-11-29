@@ -17,6 +17,9 @@ uv pip compile requirements/bench-cpu.in \
   --no-emit-package roboverse-metasim --no-emit-package roboverse-py \
   --no-annotate --no-header --quiet -o "$target"
 if [ "${1:-}" = "--check" ]; then
-  if ! diff -u "$out" "$target"; then echo "::error::$out is stale: run tools/release/lock.sh"; exit 1; fi
+  # compare the pins only: uv releases differ in the comment trailer they emit (the excluded-packages note)
+  if ! diff -u <(grep -v '^#' "$out" | sed '/^$/d') <(grep -v '^#' "$target" | sed '/^$/d'); then
+    echo "::error::$out is stale: run tools/release/lock.sh"; exit 1
+  fi
   echo "$out is current"
 fi
