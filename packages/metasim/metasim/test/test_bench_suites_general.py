@@ -414,6 +414,13 @@ def test_manifest_problems_hold_a_result_to_the_suites_frozen_bytes():
     }
     result.notes["demo_file"] = {"path": "roboverse_data/trajs/t/v2/bot_v2.pkl.gz", "sha256": "b" * 64, "bytes": 20}
     assert manifest_problems(result, suite) == []
+    # an unphysical start recorded by the evaluator is refused by the submission gate, whatever else is right
+    from metasim.bench import submission_problems
+
+    result.notes["instance_problems"] = ["instance 0: bot.j0=1.500 outside [0.000, 1.000]"]
+    assert any("1 instance(s) start outside the robot's joint limits" in p for p in submission_problems(result, suite))
+    result.notes.pop("instance_problems")
+    assert not any("joint limits" in p for p in submission_problems(result, suite))
     result.notes["demo_file"]["sha256"] = "c" * 64
     assert manifest_problems(result, suite) == [
         "roboverse_data/trajs/t/v2/bot_v2.pkl.gz: sha256 cccccccccccc differs from the manifest's bbbbbbbbbbbb"
