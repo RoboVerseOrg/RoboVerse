@@ -10,8 +10,9 @@ run by ``bench suite run`` under the suite's protocol on the suite's backend, fr
 command, the instance-pool hash and the policy's weights or model recorded. Those rows form the methods x
 tiers matrix. A submission that cannot pass carries a ``PROVISIONAL.md`` next to its files saying why; it is
 rendered in its own section, never pooled with the reproducible rows and never ranked. Without the marker,
-a file that fails the checks fails the build. A ``VERIFIED.json`` written by the nightly runner (``{"status":
-"reproduced" | "failed", "by": ..., "commit": ..., "date": ..., "delta": ...}``) is shown on the submission.
+a file that fails the checks fails the build. A ``VERIFIED.json`` written by ``tools/bench/verify_submission.py``
+(the weekly ``verify-submissions`` workflow; ``{"status": "reproduced" | "partial" | "failed" | "unverifiable",
+"by": ..., "commit": ..., "date": ..., "delta": ...}``) is shown on the submission.
 
     python tools/bench/leaderboard.py            # writes docs/source/dataset_benchmark/benchmark/leaderboard.md
     python tools/bench/leaderboard.py --check    # exits 1 if the page is stale (CI)
@@ -198,7 +199,7 @@ def _submission_block(sub: Submission) -> list[str]:
             + (f", delta {escape_cell(v.get('delta'))}" if v.get("delta") is not None else "")
         )
     else:
-        out.append("- verification: not yet reproduced by the nightly runner")
+        out.append("- verification: not yet re-run (`tools/bench/verify_submission.py`)")
     if sub.provisional is not None:
         out += ["", f"**Provisional.** {escape_cell(sub.provisional)}"]
         if sub.problems:

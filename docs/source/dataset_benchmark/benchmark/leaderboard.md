@@ -86,7 +86,7 @@ Listed for the record, not comparable with the rows above and not ranked: each s
 
 - simulators: mujoco; policies: hold, llm-agent, openvla-7b\[bridge_orig\], random, replay, scripted; 450 episodes in 45 files
 - MetaSim 1.0.0b0; commit(s) `8256273ed2`, `92a2244deb`, `d55cbee01b`, `f0973c431a`, `fdaad3c95d` (dirty working tree); dm-control 1.0.45, mujoco 3.12.0
-- verification: not yet reproduced by the nightly runner
+- verification: not yet re-run (`tools/bench/verify_submission.py`)
 
 **Provisional.** Proof-of-concept run of the methods x perspectives matrix (2026-11-27), scored before the leaderboard required reproducible rows. Produced from a dirty working tree on several WIP commits of the feat/bench-poc branch with MetaSim 1.0.0b0, without the command or the instance-pool hash recorded, under protocol revision 1; the LLM-agent rows do not record the model id. To be re-run from the tagged release image before 1.0.0 is cited.
 
@@ -240,7 +240,7 @@ Provenance, one row per result file:
 
 - simulators: mujoco; policies: il; 100 episodes in 5 files
 - MetaSim 1.0.0; commit(s) `1eca9a92a6`, `293c3b5478`, `b48b24c1a7` (dirty working tree); dm-control 1.0.50, mujoco 3.17.0
-- verification: not yet reproduced by the nightly runner
+- verification: not yet re-run (`tools/bench/verify_submission.py`)
 
 **Provisional.** First learned row (a diffusion policy trained on scripted demos, 2026-11-28). Produced from a dirty working tree without the command or the instance-pool hash, under protocol revision 1; the checkpoints are local files whose hashes are recorded but which are not published. The lift_peg_upright row was scored on a locally corrected 10-instance demo file (fingers inside their limits) under the task's 800-step cap, not the suite's 534-step budget; it is not comparable with the other rows of that task until the corrected demos are published as the task's official instances.
 
@@ -274,7 +274,7 @@ Provenance, one row per result file:
 
 - simulators: isaacsim; policies: replay, scripted; 100 episodes in 10 files
 - MetaSim 1.0.0; commit(s) `0910190db4`, `1eca9a92a6`, `2eb3afb341`, `c4713e22b3` (dirty working tree); isaaclab 16.4.0, isaacsim 6.0.1.0
-- verification: not yet reproduced by the nightly runner
+- verification: not yet re-run (`tools/bench/verify_submission.py`)
 
 **Provisional.** The tabletop-mujoco suite re-run on Isaac Sim 6 (2026-11-28) as a cross-engine check. The suite is defined on MuJoCo, so these rows cannot enter it; they are kept to show how far the demos and the scripted skills transfer. Also produced from a dirty working tree, without the command or the instance-pool hash, under protocol revision 1.
 

@@ -126,7 +126,10 @@ commit SHA with the version in a trailing comment; Dependabot keeps both current
 Variables and secrets the release path reads: `PYPI_PUBLISH` (variable, `"true"` once the `pypi`
 environment with its trusted publisher exists, §5); `HF_TOKEN` (secret, the nightly gate's Hub downloads);
 `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` (docs deploy); `ISAACSIM_PYTHON` (variable, the
-self-hosted runner's Isaac Sim interpreter, default `/opt/isaacsim6/bin/python`).
+self-hosted runner's Isaac Sim interpreter, default `/opt/isaacsim6/bin/python`); `VERIFY_OPEN_PR` (variable,
+`"true"` lets the weekly `verify-submissions` workflow open a pull request with the `VERIFIED.json` records it
+wrote, which also needs Settings → Actions → "Allow GitHub Actions to create and approve pull requests"; until
+then the records are an artifact of the run).
 
 ## 7. Package boundary
 

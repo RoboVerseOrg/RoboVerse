@@ -93,8 +93,10 @@ The generator refuses a row that cannot be re-run from its file: the suite's pro
 backend, a clean commit, the recorded command, the instance-pool hash and the policy's weights (a
 checkpoint URL and hash, or a served policy's checkpoint or model revision) are all required. A submission
 that cannot meet that carries a `PROVISIONAL.md` saying why and is listed apart, never pooled or ranked.
-The nightly runner re-runs submissions and records the outcome next to them (`VERIFIED.json`), which the
-page shows. See the [leaderboard](leaderboard.md).
+A submission is re-run from its files alone, weekly on CI inside the evaluation image or by anyone with
+`python tools/bench/verify_submission.py results/<suite>/<name> --write`; the outcome (`reproduced`, `partial`
+when a served policy could not be re-run there, `failed`) is recorded next to it as `VERIFIED.json` and shown
+on the page. See the [leaderboard](leaderboard.md).
 
 ## The engines a number stands on
 

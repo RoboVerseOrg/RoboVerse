@@ -1,0 +1,81 @@
+name: Verify submissions
+
+# Re-run every reproducible leaderboard submission (results/<suite>/<name>/ without PROVISIONAL.md) from its own
+# files inside the evaluation image built from this checkout, and record the outcome next to it as VERIFIED.json
+# (tools/bench/verify_submission.py). The page shows the status. Runs weekly and on demand; the records are
+# uploaded as an artifact and, when the repository variable VERIFY_OPEN_PR is "true", pushed as a pull request.
+# Submissions made with a served policy cannot be re-run here (no model server on a hosted runner) and are
+# recorded as skipped with the command that would verify them.
+
+on:
+  schedule:
+    - cron: "0 3 * * 0" # Sundays 03:00 UTC, after the nightly gate
+  workflow_dispatch:
+    inputs:
+      submission:
+        description: "one submission (results/<suite>/<name>), default: every reproducible one"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-submissions
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    permissions:
+      contents: write # the VERIFIED.json branch, only when VERIFY_OPEN_PR is set
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Build the evaluation image from this checkout
+        run: docker build -t roboverse-eval:verify -f docker/eval/Dockerfile --build-arg GIT_SHA="$GITHUB_SHA" .
+      - name: Restore the asset cache
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        with:
+          path: roboverse_data
+          key: roboverse-data-${{ hashFiles('roboverse_pack/suites/manifests/*.json') }}
+          restore-keys: roboverse-data-
+      - name: Re-run the submissions inside the image
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TARGET: ${{ inputs.submission }}
+        run: |
+          mkdir -p roboverse_data bench_results/verify
+          if [ -n "$TARGET" ]; then args="$TARGET"; else args="--all"; fi
+          docker run --rm -v "$PWD:/work" -w /work -e HF_TOKEN -e PYTHONPATH=/work/packages/metasim:/work \
+            -e ROBOVERSE_IMAGE="roboverse-eval:verify@$GITHUB_SHA" -e ROBOVERSE_VERIFIER="github-actions" \
+            --entrypoint python roboverse-eval:verify tools/bench/verify_submission.py $args --write \
+            --out bench_results/verify | tee bench_results/verify/summary.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: verified
+          path: |
+            bench_results/verify/**/VERIFIED.json
+            bench_results/verify/**/run.log
+            bench_results/verify/summary.txt
+          if-no-files-found: warn
+      - name: Summary
+        if: always()
+        run: |
+          { echo "## Submission verification"; echo; echo '```'; cat bench_results/verify/summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Open a pull request with the records
+        if: vars.VERIFY_OPEN_PR == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add results/*/*/VERIFIED.json
+          if git diff --cached --quiet; then echo "no record changed"; exit 0; fi
+          branch="bot/verified-$(date -u +%F)"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore(results): record the $(date -u +%F) verification run"
+          git push --force origin "HEAD:$branch"
+          gh pr create --head "$branch" --title "chore(results): verification run $(date -u +%F)" \
+            --body "VERIFIED.json written by the verify-submissions workflow (run $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). Regenerate the leaderboard page before merging: \`python tools/bench/leaderboard.py\`." \
+            || echo "the pull request could not be opened (the Actions setting 'Allow GitHub Actions to create pull requests' may be off); the records are in the artifact"

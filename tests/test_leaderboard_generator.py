@@ -140,7 +140,7 @@ def test_page_lists_reproducible_submissions_with_matrix_and_provenance(gen, tmp
     assert "| acme-vla (vla) |" in page and "| replay |" in page, "the methods x tiers matrix (one simulator: no @sim)"
     assert "1.000* (1 tasks, 2 ep)" in page, "partial is judged against the suite's five tasks, not the tasks seen"
     assert "- MetaSim 1.1.0; commit(s) `abcdef0123`; mujoco 3.17.0" in page
-    assert "- verification: not yet reproduced by the nightly runner" in page
+    assert "- verification: not yet re-run (`tools/bench/verify_submission.py`)" in page
     assert "Provenance, one row per result file:" in page
     rows = [line for line in page.splitlines() if line.startswith("| pick_cube | ")]
     assert (
