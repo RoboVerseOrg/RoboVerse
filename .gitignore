@@ -144,3 +144,11 @@ third_party/
 INTEGRATION_LOG.md
 *.hdf5
 libero_datasets/
+
+# benchmark runs, gates and coverage written by the CLI and CI; results/ is the committed registry
+bench_results/
+gate_out/
+.coverage
+coverage.xml
+scratch*/
+wt/

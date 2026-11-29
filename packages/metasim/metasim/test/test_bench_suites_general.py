@@ -966,7 +966,7 @@ def test_cli_record_drives_the_recorder_and_prints_what_was_kept(monkeypatch, tm
         "--task",
         "t",
         "--sim",
-        "fake",
+        "mujoco",
         "--policy",
         "hold",
         "--episodes",
@@ -977,7 +977,7 @@ def test_cli_record_drives_the_recorder_and_prints_what_was_kept(monkeypatch, tm
     assert code == 0 and env.closed
     assert calls == {"policy": "hold", "out": out, "success_only": True, "task": "t", "info": {"spec": "hold"}}
     line = capsys.readouterr().out
-    assert line.startswith("t [bot @ fake] hold:") and "kept 3 demo(s), dropped 1" in line, line
+    assert line.startswith("t [bot @ mujoco] hold:") and "kept 3 demo(s), dropped 1" in line, line
     assert (
         cli.main([
             "bench",
@@ -985,7 +985,7 @@ def test_cli_record_drives_the_recorder_and_prints_what_was_kept(monkeypatch, tm
             "--task",
             "t",
             "--sim",
-            "fake",
+            "mujoco",
             "--policy",
             "hold",
             "--episodes",

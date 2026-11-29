@@ -329,9 +329,11 @@ def _lookup_cfg(attr_name: str, candidate_packages: list[str], cfg_kind: str, *,
     if len(found) > 1 and (attr_name, found[0][0]) not in _SHADOW_WARNED:
         _SHADOW_WARNED.add((attr_name, found[0][0]))
         others = ", ".join(p for p, _ in found[1:])
-        log.warning(
+        message = (
             f"{cfg_kind} config '{attr_name}' is defined in several packages; using {found[0][0]} (also in: {others})."
         )
+        # a content pack shadowing MetaSim's built-in example pack is the designed override, not a conflict
+        (log.debug if all(p.startswith("metasim.example") for p, _ in found[1:]) else log.warning)(message)
     pkg_name, cfg_cls = found[0]
     try:
         return cfg_cls()

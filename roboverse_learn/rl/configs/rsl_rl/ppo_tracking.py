@@ -2,7 +2,6 @@ import os
 import pathlib
 from typing import Literal, Optional
 
-import wandb
 from loguru import logger as log
 
 from metasim.utils import configclass
@@ -86,6 +85,8 @@ class RslRlPPOTrackingConfig(RslRlPPOConfig):
             if ":" not in self.registry_name:  # Check if the registry name includes alias, if not, append ":latest"
                 self.registry_name += ":latest"
 
+            import wandb  # only a run-path lookup needs it; the task registry imports this module
+
             api = wandb.Api()
             artifact = api.artifact(self.registry_name)
             self.motion_file = str(pathlib.Path(artifact.download()) / "motion.npz")
@@ -96,6 +97,8 @@ class RslRlPPOTrackingConfig(RslRlPPOConfig):
                 # e.g., "org/project/run_id/model_1000.pt" yields "org/project/run_id"
             else:
                 run_path = self.wandb_path
+
+            import wandb
 
             wandb_run = wandb.Api().run(run_path)
             if "model" in self.wandb_path:

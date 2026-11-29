@@ -91,6 +91,90 @@ def test_bench_list_filters_and_prints_json(monkeypatch, capsys):
     assert json.loads(capsys.readouterr().out) == {"count": 3, "tasks": ["pick_cube", "stack_cube", "walk"]}
 
 
+def test_bench_submit_assembles_and_checks_a_submission(suite, tmp_path, capsys):
+    """`bench submit` copies result files into results/<suite>/<name>/, runs the leaderboard's checks and previews."""
+    from metasim.bench import BenchmarkResult, EpisodeResult
+
+    def result(task, ok=True, *, tagged=True, dirty=False):
+        return BenchmarkResult(
+            task=task,
+            simulator="mujoco",
+            robots=["bot"],
+            num_envs=1,
+            protocol=EvalProtocol(episodes=1, name="cli-test").to_dict(),
+            policy={"name": "hold"},
+            episodes=[
+                EpisodeResult(
+                    index=0,
+                    env_id=0,
+                    instance_index=0,
+                    instance_id="0:0:x",
+                    seed=0,
+                    success=ok,
+                    steps=3,
+                    terminated=ok,
+                    time_out=not ok,
+                    return_sum=0.0,
+                )  # fmt: skip
+            ],
+            provenance={"git_commit": "abc123", "git_dirty": dirty},
+            notes={
+                "success_defined": True,
+                "command": "python -m metasim bench suite run --suite cli-test",
+                "instance_pool_hash": "ab" * 32,
+                **({"suite": {"name": "cli-test", "split": "core"}} if tagged else {}),
+            },
+        )
+
+    run_dir = tmp_path / "run"
+    result("t_a").save(run_dir / "core__t_a__bot__hold.json")
+    result("t_b", False).save(run_dir / "core__t_b__bot__hold.json")
+    (run_dir / "suite.json").write_text("{}")  # a report file: not a result
+    results_dir = tmp_path / "results"
+    argv = [
+        "bench",
+        "submit",
+        str(run_dir),
+        "--suite",
+        "cli-test",
+        "--name",
+        "2026-12-01-acme",
+        "--results-dir",
+        str(results_dir),
+    ]
+    assert cli.main(argv) == 0
+    out, err = capsys.readouterr()
+    copied = sorted(p.name for p in (results_dir / "cli-test" / "2026-12-01-acme").iterdir())
+    assert copied == ["core__t_a__bot__hold.json", "core__t_b__bot__hold.json"]
+    assert out.count("ok    ") == 2 and "| t_a |" in out and "| hold |" in out
+    assert "0.500 (2 tasks, 2 ep)" in out and "next: commit" in err
+
+    with pytest.raises(SystemExit, match="exists and is not empty"):
+        cli.main(argv)
+    with pytest.raises(SystemExit, match="YYYY-MM-DD"):
+        cli.main(argv[:-4] + ["--name", "Acme", "--results-dir", str(results_dir)])
+
+    bad = tmp_path / "bad"
+    result("t_a", dirty=True).save(bad / "r.json")
+    bad_argv = [
+        "bench",
+        "submit",
+        str(bad),
+        "--suite",
+        "cli-test",
+        "--name",
+        "2026-12-02-dirty",
+        "--results-dir",
+        str(results_dir),
+    ]
+    assert cli.main(bad_argv) == 1
+    out, err = capsys.readouterr()
+    assert "FAIL" in out and "dirty or unknown working tree" in out and "--provisional" in err
+    assert cli.main(bad_argv + ["--force", "--provisional", "scored before the gate existed"]) == 0
+    marker = results_dir / "cli-test" / "2026-12-02-dirty" / "PROVISIONAL.md"
+    assert marker.read_text() == "scored before the gate existed\n"
+
+
 def test_bench_access_lists_every_preset(capsys):
     assert cli.main(["bench", "access"]) == 0
     out = capsys.readouterr().out

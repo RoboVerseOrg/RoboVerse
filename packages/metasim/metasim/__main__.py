@@ -49,6 +49,12 @@ def _doctor(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
     else:
         print(format_reports(reports))
+        print(
+            "\nok: inside the supported range at the version CI last ran; untested: inside the range, not the version CI "
+            "last ran (fine to use; the weekly backend-compat run moves it); missing: not installed; unsupported: outside "
+            "the range (BackendVersionError at launch).",
+            file=sys.stderr,
+        )
         bad = [r for r in reports if r.unsupported]
         if bad:
             print(f"\nUNSUPPORTED versions installed for: {', '.join(r.sim.value for r in bad)}", file=sys.stderr)
@@ -131,11 +137,22 @@ def _make_env(
     cameras: list[str] | None = None,
 ):
     """Build the registry task ``task`` on ``sim`` from its class-level scenario, plus the preset ``cameras``."""
+    import difflib
+
     import torch
 
-    from metasim.task.registry import get_task_class
+    from metasim.task.registry import get_task_class, list_tasks
 
-    task_cls = get_task_class(task)
+    try:
+        task_cls = get_task_class(task)
+    except KeyError as err:
+        close = difflib.get_close_matches(task, list_tasks(), n=5, cutoff=0.6)
+        hint = (
+            f"did you mean {', '.join(close)}?"
+            if close
+            else "`python -m metasim bench list` prints the registered names"
+        )
+        raise ValueError(f"unknown task {task!r}; {hint}") from err
     if getattr(task_cls, "scenario", None) is None:
         raise SystemExit(f"{task} has no class-level scenario; it cannot be built from the command line")
     updates = {"simulator": sim, "num_envs": num_envs, "headless": not gui}
@@ -249,6 +266,8 @@ def _bench_run(args: argparse.Namespace) -> int:
     except ValueError as err:
         raise SystemExit(f"invalid protocol: {err}") from err
     policy, policy_info = _make_policy(args)
+    if args.policy == "hold" and not getattr(args, "policy_url", None) and "--policy" not in (_INVOCATION or []):
+        print("no --policy given: scoring the `hold` baseline (the robot keeps its default pose)", file=sys.stderr)
     try:
         cameras = _video_cameras(
             args.task,
@@ -626,7 +645,10 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
 
     from metasim.bench import evaluate, get_suite
 
-    suite = get_suite(args.suite)
+    try:
+        suite = get_suite(args.suite)
+    except ValueError as err:
+        raise SystemExit(str(err)) from err
     sim = args.sim or suite.simulator
     if not sim:
         raise SystemExit(f"suite {suite.name!r} names no simulator; pass --sim")
@@ -747,7 +769,10 @@ def _suite_under_access(suite, spec: str | None):
 def _bench_suite_report(args: argparse.Namespace) -> int:
     from metasim.bench import get_suite
 
-    suite = _suite_under_access(get_suite(args.suite), args.access)
+    try:
+        suite = _suite_under_access(get_suite(args.suite), args.access)
+    except ValueError as err:
+        raise SystemExit(str(err)) from err
     results, _ = _load_results(args.paths)
     try:
         if args.out_dir:
@@ -957,6 +982,12 @@ def _health_task(name: str, args: argparse.Namespace) -> dict:
                     else:
                         rate = float(summary["success_rate"])
                         row.update(success_rate=rate, status="ok" if rate >= args.threshold else "low")
+                        if row["status"] == "low":
+                            failed = [e.index for e in result.episodes if not e.success]
+                            row["detail"] = (
+                                f"{len(failed)} of {summary['episodes']} episodes failed (episode{'s' if len(failed) > 1 else ''} "
+                                f"{', '.join(str(i) for i in failed[:8])}); threshold {args.threshold}; result {path}"
+                            )
                         if row["status"] == "ok":
                             _health_reliability(env, name, protocol, result, row, args)
             except Exception as err:
@@ -1166,11 +1197,92 @@ def _bench_validate(args: argparse.Namespace) -> int:
     return 1 if bad else 0
 
 
+def _bench_submit(args: argparse.Namespace) -> int:
+    """``bench submit``: assemble a leaderboard submission directory from result files and check it the way the build will.
+
+    Copies every result file (``*.json`` below the given paths, report files aside) into
+    ``<results-dir>/<suite>/<name>/``, validates each against the schema and the suite's requirements
+    (:func:`metasim.bench.submission_problems`), writes ``PROVISIONAL.md`` when ``--provisional`` gives a reason,
+    and prints the pooled table the page will show. Exit 1 when a file fails and the submission is not provisional.
+    """
+    import re
+    import shutil
+    from pathlib import Path
+
+    from metasim.bench import BenchmarkResult, get_suite, matrix, submission_problems, summarize, validate_result
+
+    if not re.match(r"^\d{4}-\d{2}-\d{2}-[a-z0-9][a-z0-9-]*$", args.name):
+        raise SystemExit(f"--name {args.name!r} must be <YYYY-MM-DD>-<name> (lower-case letters, digits, -)")
+    try:
+        suite = get_suite(args.suite)
+    except ValueError as err:
+        raise SystemExit(str(err)) from err
+    files: list[Path] = []
+    for p in args.paths:
+        path = Path(p)
+        if path.is_dir():
+            files.extend(
+                sorted(f for f in path.rglob("*.json") if f.name not in _REPORT_FILES and f.name != "VERIFIED.json")
+            )
+        elif path.is_file():
+            files.append(path)
+        else:
+            raise SystemExit(f"{p}: no such file or directory")
+    if not files:
+        raise SystemExit("no result files under the given paths")
+    target = Path(args.results_dir) / suite.name / args.name
+    if target.exists() and any(target.iterdir()) and not args.force:
+        raise SystemExit(f"{target} exists and is not empty; pass --force to add to it")
+    target.mkdir(parents=True, exist_ok=True)
+    results, failures = [], 0
+    for f in files:
+        with open(f) as fh:
+            data = json.load(fh)
+        try:
+            validate_result(data, require_provenance=True)
+            result = BenchmarkResult.from_dict(data)
+            problems = submission_problems(result, suite)
+        except ValueError as err:
+            problems, result = [str(err)], None
+        dest = target / f.name
+        if dest.exists() and dest.read_bytes() != f.read_bytes() and not args.force:
+            raise SystemExit(f"{dest} exists with other contents; pass --force to overwrite")
+        shutil.copyfile(f, dest)
+        if problems:
+            failures += 1
+            print(f"FAIL  {dest}: " + "; ".join(problems))
+        else:
+            print(f"ok    {dest}")
+        if result is not None:
+            results.append(result)
+    if args.provisional:
+        (target / "PROVISIONAL.md").write_text(args.provisional.strip() + "\n")
+        print(f"wrote {target / 'PROVISIONAL.md'}: the submission is listed apart, not pooled or ranked")
+    elif failures:
+        print(
+            f"{failures} file(s) are not reproducible from their contents; fix the run, or re-run with "
+            "--provisional '<why>' to list the submission apart",
+            file=sys.stderr,
+        )
+    if results:
+        print()
+        print(summarize(results))
+        print()
+        print(matrix(results, tasks=[e.task for _, e in suite.entries()]))
+    print(
+        f"\nnext: commit {target} and run `python tools/bench/leaderboard.py` to regenerate the page, then open a pull request",
+        file=sys.stderr,
+    )
+    return 1 if failures and not args.provisional else 0
+
+
 #: Mirrors ``metasim.bench.protocol.SUCCESS_RULES`` / ``metasim.bench.policy.BUILTIN_POLICIES`` (pinned by a test)
 #: so building the parser does not import the bench package, and with it torch, for ``doctor``.
 _SUCCESS_RULES = ("first", "final", "held")
 _BUILTIN_POLICIES = ("hold", "random", "replay")
 _PROMPT_SPLITS = ("canonical", "train", "heldout")
+_SIM_CHOICES = tuple(s.value for s in BACKEND_REQUIREMENTS)
+"""Every backend MetaSim knows, so a typo in ``--sim`` fails at the parser, not after the demo download."""
 
 
 def _add_video_args(parser) -> None:
@@ -1231,9 +1343,19 @@ def _add_bench(sub) -> None:
     ls.add_argument("--filter", help="substring to match")
     ls.add_argument("--json", action="store_true")
     ls.set_defaults(func=_bench_list)
-    r = bs.add_parser("run", help="score a policy on one task and write a result JSON")
+    r = bs.add_parser(
+        "run",
+        help="score a policy on one task and write a result JSON",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
     r.add_argument("--task", required=True, help="registry name, e.g. stack_cube")
-    r.add_argument("--sim", required=True, help="simulator backend, e.g. mujoco")
+    r.add_argument(
+        "--sim",
+        required=True,
+        choices=_SIM_CHOICES,
+        metavar="SIM",
+        help=f"simulator backend: {', '.join(_SIM_CHOICES)}",
+    )
     r.add_argument("--robot", action="append", help="robot config name(s) to evaluate with (repeatable)")
     r.add_argument("--num-envs", type=int, default=1)
     r.add_argument("--episodes", type=int, help="default 10, or the number of --instance values given")
@@ -1275,9 +1397,19 @@ def _add_bench(sub) -> None:
     _add_video_args(r)
     _add_remote_args(r)
     r.set_defaults(func=_bench_run)
-    rc = bs.add_parser("record", help="record demos with a policy into the {robot: [demos]} file the gate replays")
+    rc = bs.add_parser(
+        "record",
+        help="record demos with a policy into the {robot: [demos]} file the gate replays",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
     rc.add_argument("--task", required=True)
-    rc.add_argument("--sim", required=True)
+    rc.add_argument(
+        "--sim",
+        required=True,
+        choices=_SIM_CHOICES,
+        metavar="SIM",
+        help=f"simulator backend: {', '.join(_SIM_CHOICES)}",
+    )
     rc.add_argument("--robot", action="append", help="robot config name (one robot per demo file)")
     rc.add_argument("--num-envs", type=int, default=1)
     rc.add_argument("--episodes", type=int, default=50, help="episodes to attempt")
@@ -1327,11 +1459,15 @@ def _add_bench(sub) -> None:
     sl = sus.add_parser("list", help="registered suites")
     sl.add_argument("--json", action="store_true")
     sl.set_defaults(func=_bench_suite_list)
-    sr = sus.add_parser("run", help="score a policy on every task of a suite; exit 1 unless every task scored")
+    sr = sus.add_parser(
+        "run",
+        help="score a policy on every task of a suite; exit 1 unless every task scored",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
     sr.add_argument("--suite", required=True)
     sr.add_argument("--split", help="one split only (default: all)")
     _add_video_args(sr)
-    sr.add_argument("--sim", help="backend (default: the suite's)")
+    sr.add_argument("--sim", choices=_SIM_CHOICES, metavar="SIM", help="backend (default: the suite's)")
     sr.add_argument("--num-envs", type=int, default=1)
     sr.add_argument("--episodes", type=int, help="override the suite protocol's episode count (smoke runs)")
     sr.add_argument("--seed", type=int, help="override the suite protocol's seed")
@@ -1363,8 +1499,18 @@ def _add_bench(sub) -> None:
     sp.set_defaults(func=_bench_suite_report)
     a = bs.add_parser("access", help="list the information-access tiers (`--access` presets)")
     a.set_defaults(func=_bench_access)
-    h = bs.add_parser("health", help="task health gate: the replay baseline on every task that ships demos")
-    h.add_argument("--sim", required=True, help="simulator backend the demos were recorded on, e.g. mujoco")
+    h = bs.add_parser(
+        "health",
+        help="task health gate: the replay baseline on every task that ships demos",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    h.add_argument(
+        "--sim",
+        required=True,
+        choices=_SIM_CHOICES,
+        metavar="SIM",
+        help="simulator backend the demos were recorded on, e.g. mujoco",
+    )
     h.add_argument("--task", action="append", help="task(s) to check (repeatable; default: every task with demos)")
     h.add_argument("--robot", action="append", help="robot config name(s) (repeatable; default: the task's)")
     h.add_argument("--num-envs", type=int, default=1)
@@ -1406,6 +1552,21 @@ def _add_bench(sub) -> None:
     )
     v.add_argument("--json", action="store_true", help="print one JSON object per file instead of ok / FAIL lines")
     v.set_defaults(func=_bench_validate)
+    sb = bs.add_parser(
+        "submit",
+        help="assemble results/<suite>/<date>-<name>/ from result files and check it the way the leaderboard build will",
+    )
+    sb.add_argument("paths", nargs="+", help="result files or directories (a `bench suite run` --out-dir)")
+    sb.add_argument("--suite", required=True, help="the suite the results were run under")
+    sb.add_argument("--name", required=True, metavar="YYYY-MM-DD-NAME", help="submission directory name")
+    sb.add_argument("--results-dir", default="results", help="the results registry (default: ./results)")
+    sb.add_argument(
+        "--provisional",
+        metavar="WHY",
+        help="list the submission apart (not pooled or ranked) with this reason when it cannot pass the checks",
+    )
+    sb.add_argument("--force", action="store_true", help="add to / overwrite an existing submission directory")
+    sb.set_defaults(func=_bench_submit)
 
 
 def _robot_list(args: argparse.Namespace) -> int:
@@ -1744,10 +1905,20 @@ def _add_robot(sub) -> None:
     c.set_defaults(func=_robot_check)
 
 
+def _configure_logging(verbose: bool) -> None:
+    """One log sink on stderr at INFO (``-v`` / ``LOGURU_LEVEL`` for more): the score line must not drown in per-step debug."""
+    from loguru import logger
+
+    level = os.environ.get("LOGURU_LEVEL") or ("DEBUG" if verbose else "INFO")
+    logger.remove()
+    logger.add(sys.stderr, level=level)
+
+
 def main(argv: list[str] | None = None) -> int:
     """Parse ``argv`` and run the selected sub-command; returns the process exit status."""
     apply_headless_gl()  # one decision about MuJoCo's GL backend, before any command imports mujoco
     parser = argparse.ArgumentParser(prog="python -m metasim")
+    parser.add_argument("-v", "--verbose", action="store_true", help="debug-level log output (default: INFO)")
     sub = parser.add_subparsers(dest="command", required=True)
     d = sub.add_parser("doctor", help="check installed simulator versions against the supported ranges")
     d.add_argument(
@@ -1764,6 +1935,7 @@ def main(argv: list[str] | None = None) -> int:
     _add_bench(sub)
     _add_robot(sub)
     args = parser.parse_args(argv)
+    _configure_logging(args.verbose)
     global _INVOCATION
     _INVOCATION = list(sys.argv[1:] if argv is None else argv)
     return args.func(args)
