@@ -45,7 +45,7 @@ jobs:
           mkdir -p roboverse_data gate_out/mujoco
           docker run --rm -v "$PWD:/work" -w /work -e HF_TOKEN -e ROBOVERSE_GATE_PYTHON=python \
             --entrypoint bash roboverse-eval:gate tools/gate/nightly.sh mujoco gate_out/mujoco
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()  # the gate exits 1 when a task fails; that is exactly when the report matters
         with:
           name: gate-mujoco
@@ -80,7 +80,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: Run the gate
         run: tools/gate/nightly.sh isaacsim gate_out/isaacsim
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: gate-isaacsim
