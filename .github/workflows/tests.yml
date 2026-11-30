@@ -167,6 +167,8 @@ jobs:
           python tools/release/changelog_check.py --version "$v"
       - run: python -m build --outdir dist packages/metasim && python -m build --outdir dist .
       - run: python -m twine check --strict dist/*
+      - name: The wheels carry what the benchmark needs (instance sets, manifests, notices)
+        run: python tools/release/wheel_check.py dist/*.whl
 
   lock:
     # The benchmark environment lock (requirements/bench-cpu.lock.txt) is what the evaluation image installs;

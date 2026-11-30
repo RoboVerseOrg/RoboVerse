@@ -65,3 +65,45 @@ def test_the_committed_changelogs_name_the_pyproject_version():
     sys.modules[spec.name] = module
     spec.loader.exec_module(module)
     assert module.main(["--version", version]) == 0
+
+
+def test_wheel_check_names_missing_and_stray_files(tmp_path, capsys):
+    """``tools/release/wheel_check.py``: a wheel without the instance sets, or with tests inside, fails with the pattern named."""
+    import zipfile
+
+    spec = importlib.util.spec_from_file_location(
+        "wheel_check", Path(__file__).resolve().parents[1] / "tools" / "release" / "wheel_check.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    def wheel(name, files):
+        path = tmp_path / name
+        with zipfile.ZipFile(path, "w") as z:
+            for f in files:
+                z.writestr(f, "x")
+        return path
+
+    complete = [
+        "roboverse_pack/suites/__init__.py",
+        "roboverse_pack/suites/manifests/s.json",
+        "roboverse_pack/suites/instances/s/t/bot_v2.json.gz",
+        "roboverse_pack/suites/instances/s/t/bot_v2.json.gz.json",
+        "roboverse_pack/tasks/x/y.py",
+        "roboverse_pack/robots/y.py",
+        "roboverse_py-1.0.0.dist-info/licenses/NOTICE",
+        "roboverse_py-1.0.0.dist-info/licenses/THIRD_PARTY_NOTICES.md",
+    ]
+    good = wheel("roboverse_py-1.0.0-py3-none-any.whl", complete)
+    assert module.check(good) == []
+    assert module.main([str(good)]) == 0 and "carry what the benchmark needs" in capsys.readouterr().out
+    without_sets = wheel("roboverse_py-1.0.1-py3-none-any.whl", [f for f in complete if not f.endswith(".json.gz")])
+    (problem,) = module.check(without_sets)
+    assert "*_v2.json.gz'" in problem and "package-data" in problem
+    stray = wheel("roboverse_py-1.0.2-py3-none-any.whl", [*complete, "tests/test_x.py", "results/s/r.json"])
+    problems = module.check(stray)
+    assert len(problems) == 2 and all("do not belong in a wheel" in p for p in problems)
+    assert module.check(wheel("other-1.0-py3-none-any.whl", [])) == [
+        "other-1.0-py3-none-any.whl: unknown distribution 'other'; add its required contents to wheel_check.py"
+    ]
+    assert module.main([]) == 2

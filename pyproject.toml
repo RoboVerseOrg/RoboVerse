@@ -194,7 +194,8 @@ roboverse_pack = [
     "**/*.xml",
     "**/*.yaml",
     "**/*.hdr",
-    "**/*.json",  # LIBERO native bundles + task metadata
+    "**/*.json",  # LIBERO native bundles + task metadata, suite manifests and instance-set sidecars
+    "**/*.json.gz",  # the benchmark instance sets (roboverse_pack/suites/instances): a wheel without them cannot score a suite
     "**/*.npz",  # LIBERO native_bundles_plus initial states
 ]
 
