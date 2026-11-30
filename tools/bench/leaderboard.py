@@ -121,15 +121,28 @@ def load_all() -> dict[str, list[Submission]]:
 
 
 def commit_known(sha: str, *, repo: Path = REPO) -> bool:
-    """Whether ``sha`` is a commit of this repository (``git cat-file -e``); True when there is no git to ask."""
+    """Whether ``sha`` is a commit of this repository (``git cat-file -e``).
+
+    True when the question cannot be answered: no git, an exported tree, or a shallow clone (a CI checkout with
+    ``fetch-depth: 1`` has no history to ask; the workflows that run the gate fetch the full history so the check
+    is real there).
+    """
     try:
+        shallow = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shallow.returncode == 128 and "not a git repository" in (shallow.stderr or "").lower():
+            return True  # an exported tree: nothing to check against
+        if shallow.stdout.strip() == "true":
+            return True  # no history to judge by
         done = subprocess.run(
             ["git", "-C", str(repo), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, text=True, check=False
         )
     except OSError:
         return True
-    if done.returncode == 128 and "not a git repository" in (done.stderr or "").lower():
-        return True  # an exported tree: nothing to check against
     return done.returncode == 0
 
 
