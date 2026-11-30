@@ -193,7 +193,10 @@ def _resolve_asset(value: str) -> Path | None:
         candidate = Path(data_dir).expanduser() / rel
         if candidate.is_file():
             return candidate
-    return None
+    from metasim.utils.hf_util import shipped_path
+
+    shipped = shipped_path(value)  # a file inside an installed package (a suite's instance set)
+    return Path(shipped) if shipped and Path(shipped).is_file() else None
 
 
 def _resolve_dir(value: str) -> Path | None:
@@ -208,7 +211,10 @@ def _resolve_dir(value: str) -> Path | None:
         candidate = Path(data_dir).expanduser() / rel
         if candidate.is_dir():
             return candidate
-    return None
+    from metasim.utils.hf_util import shipped_path
+
+    shipped = shipped_path(value)
+    return Path(shipped) if shipped and Path(shipped).is_dir() else None
 
 
 def resolve_demo_file(traj: str, robot_names: Sequence[str]) -> tuple[str, Path] | None:
