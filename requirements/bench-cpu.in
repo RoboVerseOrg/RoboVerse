@@ -2,7 +2,9 @@
 # Compiled into bench-cpu.lock.txt by tools/release/lock.sh (uv pip compile); the two RoboVerse packages
 # themselves are installed from the checkout with --no-deps on top of the lock. The engine versions are the
 # `tested` ones of packages/metasim/metasim/sim/_versions.py, pinned here so a re-run in a year resolves the
-# same bytes; test_backend_versions_general.py keeps the two in step.
+# same bytes; test_backend_versions_general.py keeps the two in step. Install the lock with pip
+# (`python -m pip install --no-deps -r requirements/bench-cpu.lock.txt`, as the Dockerfile does); uv's default
+# first-match index strategy does not see the `+cpu` builds on the PyTorch index (`--index-strategy unsafe-best-match`).
 -e ./packages/metasim[mujoco,dev]
 -e .[mujoco,dev]
 mujoco==3.17.0
