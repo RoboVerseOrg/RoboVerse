@@ -10,11 +10,95 @@ Submissions that cannot pass those checks are listed as provisional, apart, and 
 
 ## tabletop-mujoco
 
-0 reproducible submission(s), 3 provisional; 60 result files. Tasks: pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright.
+1 reproducible submission(s), 3 provisional; 80 result files. Tasks: pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright.
 
 ### Methods x tiers
 
-No reproducible submission yet.
+| method | privileged |
+|---|---|
+| scripted (scripted) | 0.900 (5 tasks, 250 ep) |
+| hold | 0.000 (5 tasks, 250 ep) |
+| random | 0.000 (5 tasks, 250 ep) |
+| replay | 1.000 (5 tasks, 250 ep) |
+
+`*`: fewer tasks than the full set; macros are not comparable across such cells. `mixed protocols`: the cell received results that are not comparable (different robots, caps, instance pools, revisions or num_envs) and is not pooled.
+
+| task | method | privileged |
+|---|---|---|
+| lift_peg_upright | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
+| lift_peg_upright | hold | 0.000 [0.00, 0.07] n=50 |
+| lift_peg_upright | random | 0.000 [0.00, 0.07] n=50 |
+| lift_peg_upright | replay | 1.000 [0.93, 1.00] n=50 |
+| pick_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
+| pick_cube | hold | 0.000 [0.00, 0.07] n=50 |
+| pick_cube | random | 0.000 [0.00, 0.07] n=50 |
+| pick_cube | replay | 1.000 [0.93, 1.00] n=50 |
+| pull_cube | scripted (scripted) | 0.580 [0.44, 0.71] n=50 |
+| pull_cube | hold | 0.000 [0.00, 0.07] n=50 |
+| pull_cube | random | 0.000 [0.00, 0.07] n=50 |
+| pull_cube | replay | 1.000 [0.93, 1.00] n=50 |
+| push_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
+| push_cube | hold | 0.000 [0.00, 0.07] n=50 |
+| push_cube | random | 0.000 [0.00, 0.07] n=50 |
+| push_cube | replay | 1.000 [0.93, 1.00] n=50 |
+| stack_cube | scripted (scripted) | 0.920 [0.81, 0.97] n=50 |
+| stack_cube | hold | 0.000 [0.00, 0.07] n=50 |
+| stack_cube | random | 0.000 [0.00, 0.07] n=50 |
+| stack_cube | replay | 1.000 [0.93, 1.00] n=50 |
+
+### 2026-11-30-baselines
+
+- simulators: mujoco; policies: hold, random, replay, scripted; 1000 episodes in 20 files
+- MetaSim 1.0.0b0; commit(s) `43535d732a`; dm-control 1.0.45, mujoco 3.12.0
+- verification: not yet re-run (`tools/bench/verify_submission.py`)
+
+| task | robots | simulator | rule | access | policy | runs | episodes | success rate | 95% CI | mean steps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | franka | mujoco | first, budget 3x p75 | privileged | hold | 1 | 50 | 0.000 | [0.000, 0.071] | 738.0 |
+| lift_peg_upright | franka | mujoco | first, budget 3x p75 | privileged | random | 1 | 50 | 0.000 | [0.000, 0.071] | 738.0 |
+| lift_peg_upright | franka | mujoco | first, budget 3x p75 | privileged | replay | 1 | 50 | 1.000 | [0.929, 1.000] | 208.9 |
+| lift_peg_upright | franka | mujoco | first, budget 3x p75 | privileged | scripted | 1 | 50 | 1.000 | [0.929, 1.000] | 208.9 |
+| pick_cube | franka | mujoco | first, budget 3x p75 | privileged | hold | 1 | 50 | 0.000 | [0.000, 0.071] | 250.0 |
+| pick_cube | franka | mujoco | first, budget 3x p75 | privileged | random | 1 | 50 | 0.000 | [0.000, 0.071] | 250.0 |
+| pick_cube | franka | mujoco | first, budget 3x p75 | privileged | replay | 1 | 50 | 1.000 | [0.929, 1.000] | 78.0 |
+| pick_cube | franka | mujoco | first, budget 3x p75 | privileged | scripted | 1 | 50 | 1.000 | [0.929, 1.000] | 97.8 |
+| pull_cube | franka | mujoco | first, budget 3x p75 | privileged | hold | 1 | 50 | 0.000 | [0.000, 0.071] | 237.0 |
+| pull_cube | franka | mujoco | first, budget 3x p75 | privileged | random | 1 | 50 | 0.000 | [0.000, 0.071] | 237.0 |
+| pull_cube | franka | mujoco | first, budget 3x p75 | privileged | replay | 1 | 50 | 1.000 | [0.929, 1.000] | 63.9 |
+| pull_cube | franka | mujoco | first, budget 3x p75 | privileged | scripted | 1 | 50 | 0.580 | [0.442, 0.706] | 194.6 |
+| push_cube | franka | mujoco | first, budget 3x p75 | privileged | hold | 1 | 50 | 0.000 | [0.000, 0.071] | 216.0 |
+| push_cube | franka | mujoco | first, budget 3x p75 | privileged | random | 1 | 50 | 0.000 | [0.000, 0.071] | 216.0 |
+| push_cube | franka | mujoco | first, budget 3x p75 | privileged | replay | 1 | 50 | 1.000 | [0.929, 1.000] | 57.8 |
+| push_cube | franka | mujoco | first, budget 3x p75 | privileged | scripted | 1 | 50 | 1.000 | [0.929, 1.000] | 115.3 |
+| stack_cube | franka | mujoco | first, budget 3x p75 | privileged | hold | 1 | 50 | 0.000 | [0.000, 0.071] | 250.0 |
+| stack_cube | franka | mujoco | first, budget 3x p75 | privileged | random | 1 | 50 | 0.000 | [0.000, 0.071] | 250.0 |
+| stack_cube | franka | mujoco | first, budget 3x p75 | privileged | replay | 1 | 50 | 1.000 | [0.929, 1.000] | 134.4 |
+| stack_cube | franka | mujoco | first, budget 3x p75 | privileged | scripted | 1 | 50 | 0.920 | [0.812, 0.968] | 193.9 |
+
+Provenance, one row per result file:
+
+| task | policy | tier | episodes | seed | commit | cap (source) | s / episode | checkpoint | usage | command |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | hold | privileged | 50 | 0 | `43535d732a` | 738 (demos) | 0.6 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy hold --device cpu --out-dir bench_results/suites/tabletop-mujoco/hold` |
+| lift_peg_upright | random | privileged | 50 | 0 | `43535d732a` | 738 (demos) | 0.6 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
+| lift_peg_upright | replay | privileged | 50 | 0 | `43535d732a` | 738 (demos) | 0.3 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
+| lift_peg_upright | scripted | privileged | 50 | 0 | `43535d732a` | 738 (demos) | 0.4 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
+| pick_cube | hold | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy hold --device cpu --out-dir bench_results/suites/tabletop-mujoco/hold` |
+| pick_cube | random | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
+| pick_cube | replay | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.1 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
+| pick_cube | scripted | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
+| pull_cube | hold | privileged | 50 | 0 | `43535d732a` | 237 (demos) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy hold --device cpu --out-dir bench_results/suites/tabletop-mujoco/hold` |
+| pull_cube | random | privileged | 50 | 0 | `43535d732a` | 237 (demos) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
+| pull_cube | replay | privileged | 50 | 0 | `43535d732a` | 237 (demos) | 0.1 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
+| pull_cube | scripted | privileged | 50 | 0 | `43535d732a` | 237 (demos) | 0.3 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
+| push_cube | hold | privileged | 50 | 0 | `43535d732a` | 216 (demos) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy hold --device cpu --out-dir bench_results/suites/tabletop-mujoco/hold` |
+| push_cube | random | privileged | 50 | 0 | `43535d732a` | 216 (demos) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
+| push_cube | replay | privileged | 50 | 0 | `43535d732a` | 216 (demos) | 0.0 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
+| push_cube | scripted | privileged | 50 | 0 | `43535d732a` | 216 (demos) | 0.1 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
+| stack_cube | hold | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy hold --device cpu --out-dir bench_results/suites/tabletop-mujoco/hold` |
+| stack_cube | random | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
+| stack_cube | replay | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.1 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
+| stack_cube | scripted | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.3 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
 
 ### Provisional submissions
 
