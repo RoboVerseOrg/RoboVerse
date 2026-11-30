@@ -8,6 +8,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- The wheel ships a `NOTICE` (Apache-2.0 §4(d)) naming the Isaac Lab and HandsOn code it includes, next to `LICENSE.isaaclab` and `LICENSE.handson`; `tools/release/wheel_check.py` requires it.
+- `submission_problems` also refuses a result whose `notes.instance_pool_hash` is not the hash recorded in the suite instance set's sidecar (`metasim.bench.instance_set_hash`; the episodes did not run on the set), a result with `num_envs != 1` (a suite's official protocol), and an access profile that borrows a preset's name but differs from it.
 - `SuiteTask.demos`: the instance set a suite scores a task on, a repository-relative demo file that `bench suite run` applies in both execution modes and records as `notes.demos`; `submission_problems` refuses a result scored on anything else (or on a `--demos` override the suite does not define). `metasim.utils.demo_util` reads and writes `.json.gz` trajectory files (gzip JSON: readable, no pickle), the format the repository's instance sets use.
 
 ## [1.0.0] - 2026-11-30

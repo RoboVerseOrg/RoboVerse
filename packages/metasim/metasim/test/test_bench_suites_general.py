@@ -1112,3 +1112,36 @@ def test_gzip_json_is_a_trajectory_format(tmp_path):
     assert load_traj_file(str(folder / "bot_v2.json.gz")) == data
     assert _resolve_traj_file(str(folder), "bot") == str(folder / "bot_v2.json.gz")
     assert (folder / "bot_v2.json.gz").read_bytes()[:2] == b"\x1f\x8b", "gzip, not a pickle"
+
+
+def test_submission_gate_checks_the_set_hash_the_batch_size_and_preset_tiers(tmp_path, monkeypatch):
+    """A row that claims the suite's instance set must carry its pool hash; batches and renamed presets are refused."""
+    import json
+
+    from metasim.bench import ACCESS_PROFILES, SuiteTask, instance_set_hash, submission_problems
+
+    demos = "roboverse_pack/suites/instances/pinned/t/bot_v2.json.gz"
+    pinned = BenchmarkSuite(name="pinned", splits={"core": (SuiteTask("t", demos=demos),)}, simulator="fake")
+    monkeypatch.chdir(tmp_path)  # sidecars are repository-relative, like every asset path
+    assert instance_set_hash(demos) is None, "no sidecar, nothing to compare against"
+    sidecar = tmp_path / (demos + ".json")
+    sidecar.parent.mkdir(parents=True)
+    sidecar.write_text(json.dumps({"count": 1, "instance_pool_hash": "a" * 64}))
+    assert instance_set_hash(demos) == "a" * 64
+    result = _result("t", 1, 1)
+    result.notes["demos"] = {"path": demos, "sha256": "b" * 64}
+    result.notes["instance_pool_hash"] = "a" * 64
+    assert not any("did not run on the set" in p for p in submission_problems(result, pinned))
+    result.notes["instance_pool_hash"] = "c" * 64
+    assert any("the episodes did not run on the set" in p for p in submission_problems(result, pinned))
+    result.notes["instance_pool_hash"] = "a" * 64
+    result.num_envs = 4
+    assert any(
+        "num_envs=4" in p and "official protocol is num_envs=1" in p for p in submission_problems(result, pinned)
+    )
+    result.num_envs = 1
+    visual = ACCESS_PROFILES["visual"].to_dict()
+    result.protocol["access"] = visual
+    assert not any("differs from that preset" in p for p in submission_problems(result, pinned))
+    result.protocol["access"] = {**visual, "observation": "privileged"}  # a "visual" tier that sees everything
+    assert any("named 'visual' but differs from that preset" in p for p in submission_problems(result, pinned))

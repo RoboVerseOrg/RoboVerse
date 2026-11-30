@@ -157,6 +157,17 @@ def freeze_task(
     target = out / suite.name / entry.task / f"{robot}_v2.json.gz"
     target.parent.mkdir(parents=True, exist_ok=True)
     save_traj_file({robot: [d for _, d in kept]}, str(target))
+    # the fingerprint `evaluate` writes into notes.instance_pool_hash for this set: the gate compares against it, so a
+    # result that claims the set but ran on other instances is caught
+    from metasim.bench import pool_fingerprint
+
+    env = cls(scenario, device)
+    try:
+        env.traj_filepath = target.relative_to(REPO).as_posix() if target.is_relative_to(REPO) else str(target)
+        env.__dict__.pop("_bench_instance_pool", None)
+        pool_hash = pool_fingerprint(instance_pool(env))
+    finally:
+        env.close()
     record = {
         "suite": suite.name,
         "task": entry.task,
@@ -176,6 +187,7 @@ def freeze_task(
             "sha256": _sha256(target),
             "bytes": target.stat().st_size,
         },
+        "instance_pool_hash": pool_hash,
         "frozen": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
     }
     target.with_name(target.name + ".json").write_text(json.dumps(record, indent=2) + "\n")

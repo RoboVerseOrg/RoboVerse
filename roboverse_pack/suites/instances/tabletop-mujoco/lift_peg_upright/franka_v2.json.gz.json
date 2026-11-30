@@ -68,5 +68,6 @@
     "sha256": "141be78c36a059ebd49fa42dce9970d081db101bc3092d3a4e03f1c69f58ee47",
     "bytes": 663657
   },
+  "instance_pool_hash": "10495d67ad381ebb142e14ea66442ec6d6491ec2fbe30d18d7083256e736989d",
   "frozen": "2026-11-30"
 }

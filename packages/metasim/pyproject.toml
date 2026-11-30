@@ -148,6 +148,10 @@ extend-exclude = [
     "docker"
 ]
 
+[tool.setuptools]
+# Apache-2.0 §4(d): the NOTICE travels with every distribution; the vendored upstream licenses ship next to it.
+license-files = ["LICENSE", "LICENSE.*", "NOTICE"]
+
 [tool.setuptools.packages.find]
 include = ["metasim", "metasim.*"]
 

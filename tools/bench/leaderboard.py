@@ -25,6 +25,7 @@ import dataclasses
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -99,6 +100,12 @@ def load_all() -> dict[str, list[Submission]]:
             validate_result(data, require_provenance=True)  # a bad file fails the build, not the reader
             result = BenchmarkResult.from_dict(data)
             found = submission_problems(result, suite)
+            commit = result.provenance.get("git_commit") if isinstance(result.provenance, dict) else None
+            if commit and not commit_known(str(commit)):
+                found = [
+                    *found,
+                    f"commit {str(commit)[:12]} is not on this branch's history (a since-squashed branch?); a row must be re-runnable at a commit anyone can check out",
+                ]
             if found:
                 if provisional is None:
                     raise ValueError(
@@ -111,6 +118,37 @@ def load_all() -> dict[str, list[Submission]]:
             results.append(result)
         by_suite[suite_name].append(Submission(suite_name, name, results, files, provisional, problems, verified))
     return by_suite
+
+
+def commit_known(sha: str, *, repo: Path = REPO) -> bool:
+    """Whether ``sha`` is on the history of the current branch (``git merge-base --is-ancestor``).
+
+    A submission is re-runnable only at a commit anyone can check out: one on main's history, not one that lived
+    on a since-squashed branch (such a commit may linger as a loose object in one clone and be absent from the
+    next, so object existence alone would give different answers on different machines). True when the question
+    cannot be answered: no git, an exported tree, or a shallow clone (the tests job fetches the full history, so
+    the check is real there).
+    """
+    try:
+        shallow = subprocess.run(
+            ["git", "-C", str(repo), "rev-parse", "--is-shallow-repository"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if shallow.returncode == 128 and "not a git repository" in (shallow.stderr or "").lower():
+            return True  # an exported tree: nothing to check against
+        if shallow.stdout.strip() == "true":
+            return True  # no history to judge by
+        done = subprocess.run(
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+    except OSError:
+        return True
+    return done.returncode == 0
 
 
 def _tier(result) -> str:

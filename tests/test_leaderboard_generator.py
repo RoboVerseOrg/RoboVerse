@@ -29,7 +29,23 @@ def gen(monkeypatch, tmp_path):
     spec.loader.exec_module(module)
     monkeypatch.setattr(module, "RESULTS", tmp_path / "results")
     monkeypatch.setattr(module, "PAGE", tmp_path / "leaderboard.md")
+    real_commit_known = module.commit_known
+    monkeypatch.setattr(
+        module, "commit_known", lambda sha, **kw: sha == "abcdef0123456789" or real_commit_known(sha, **kw)
+    )
     return module
+
+
+def test_a_row_at_a_commit_this_repository_does_not_have_is_refused(gen, tmp_path):
+    import subprocess
+
+    head = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True, check=True).stdout.strip()
+    assert gen.commit_known(head) and not gen.commit_known("0" * 40)
+    assert gen.commit_known("0" * 40, repo=tmp_path), "outside a repository there is nothing to check against"
+    sub = tmp_path / "results" / SUITE / "2026-12-01-x"
+    _result("pick_cube", "replay", (True,), commit="0" * 40).save(sub / "r.json")
+    with pytest.raises(ValueError, match="is not on this branch's history"):
+        gen.load_all()
 
 
 def _result(
@@ -47,7 +63,15 @@ def _result(
     commit: str = "abcdef0123456789",
 ):
     """A result as ``bench suite run`` writes it for the tabletop-mujoco suite: reproducible unless told otherwise."""
-    from metasim.bench import AccessProfile, BenchmarkResult, EpisodeResult, EvalProtocol, get_access_profile, get_suite
+    from metasim.bench import (
+        AccessProfile,
+        BenchmarkResult,
+        EpisodeResult,
+        EvalProtocol,
+        get_access_profile,
+        get_suite,
+        instance_set_hash,
+    )
 
     manifest = get_suite(SUITE).manifest or {"assets": {}, "tasks": {}, "hub_revision": None}
     robot_asset = "roboverse_data/robots/franka/mjcf/panda.xml"
@@ -87,7 +111,8 @@ def _result(
         "access": access,
         "success_defined": True,
         "command": COMMAND,
-        "instance_pool_hash": "ab" * 32,
+        # the hash the evaluator computes on the suite's instance set (the gate compares against the sidecar's)
+        "instance_pool_hash": (instance_set_hash(demo_path) if demo_path else None) or "ab" * 32,
         **({"demo_file": demo_file} if demo_file else {}),
         **({"demos": demo_file} if demo_file else {}),  # the suite's instance set, as `bench suite run` records it
         **({"suite": {"name": SUITE, "split": "core"}} if tagged else {}),

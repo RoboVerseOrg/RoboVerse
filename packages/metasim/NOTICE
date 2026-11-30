@@ -1,0 +1,13 @@
+MetaSim (roboverse-metasim)
+Copyright (c) 2024-2026 The RoboVerse Contributors
+
+This product includes software developed by third parties, used under their own
+licenses. The authoritative index of that software (the path in the repository,
+the upstream project, its license, and whether the code was vendored or adapted)
+is THIRD_PARTY_NOTICES.md at the root of the RoboVerse repository
+(https://github.com/RoboVerseOrg/RoboVerse).
+
+Third-party code included in this distribution:
+
+  Isaac Lab   (BSD-3-Clause) - github.com/isaac-sim/IsaacLab   - see LICENSE.isaaclab
+  HandsOn     (MIT)          - see LICENSE.handson
