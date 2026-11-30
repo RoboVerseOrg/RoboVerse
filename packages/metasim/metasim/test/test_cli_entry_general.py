@@ -572,7 +572,8 @@ def test_importing_the_bench_raises_no_deprecation_warning():
             "-c",
             "import metasim.bench, metasim.__main__",
         ],
-        check=False, capture_output=True,
+        check=False,
+        capture_output=True,
         text=True,
     )
     assert done.returncode == 0, done.stderr[-2000:]
