@@ -152,3 +152,6 @@ gate_out/
 coverage.xml
 scratch*/
 wt/
+
+# benchmark instance sets ship with the repository (gzip JSON, ~250-650 KB each; the *.gz rule above would hide them)
+!roboverse_pack/suites/instances/**/*.json.gz

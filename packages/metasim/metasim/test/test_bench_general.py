@@ -1020,11 +1020,12 @@ def test_suite_task_isolated_runs_bench_run_with_the_entry_protocol(monkeypatch,
         instances=(1, 4),
         access=AccessProfile(name="visual", observation="rgb"),
     )
-    entry = SuiteTask(task="t", robots=("franka",))
+    entry = SuiteTask(task="t", robots=("franka",), demos="roboverse_pack/suites/instances/s/t/franka_v2.json.gz")
     result = cli._suite_task_isolated(entry, protocol, args, "isaacsim", str(tmp_path / "r.json"))
     cmd = calls[-1]
     assert cmd[1:6] == ["-m", "metasim", "bench", "run", "--task"] and "isaacsim" in cmd
     for flag, value in (
+        ("--demos", "roboverse_pack/suites/instances/s/t/franka_v2.json.gz"),
         ("--episodes", "2"),
         ("--seed", "3"),
         ("--demo-budget", "2.0"),

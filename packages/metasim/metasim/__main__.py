@@ -605,6 +605,8 @@ def _suite_task_isolated(entry, protocol, args: argparse.Namespace, sim: str, ou
         cmd += ["--access", access_path]
     for robot in entry.robots:
         cmd += ["--robot", robot]
+    if entry.demos:  # the suite's instance set; `bench run` records it under notes.demos
+        cmd += ["--demos", entry.demos]
     for cam in getattr(args, "camera", None) or ():
         cmd += ["--camera", cam]
     if getattr(args, "video", None):
@@ -715,6 +717,7 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                     device=args.device,
                     cameras=cameras,
                 )
+                _apply_demos_override(env, entry.demos)  # the suite's instance set, when it ships one
                 try:
                     robots = "+".join(r.name for r in (getattr(env.scenario, "robots", None) or [])) or "norobot"
                     recorder = None
@@ -739,6 +742,8 @@ def _bench_suite_run(args: argparse.Namespace) -> int:
                     )
                     result.notes["suite"] = {"name": suite.name, "split": split}
                     result.notes["command"] = _command_line()
+                    if entry.demos:
+                        result.notes["demos"] = _demos_note(entry.demos)
                     if cameras:
                         result.notes["cameras"] = list(cameras)
                     if recorder is not None:

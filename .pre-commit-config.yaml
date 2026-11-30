@@ -8,6 +8,7 @@ repos:
         exclude: '(^third_party|.*\.md|.*\.rst)'
     -   id: check-added-large-files
         exclude: '^(docs/source/_static/|packages/metasim/metasim/data/)'  # tutorial videos / MetaSim example assets (tracked debt: move to a CDN)
+        args: ['--maxkb=800']  # a suite instance set (50 demos as gzip JSON) is up to ~650 KB
     -   id: debug-statements  # check for debugger imports or `breakpoint()`
         exclude: '^roboverse_learn/'
     -   id: check-yaml

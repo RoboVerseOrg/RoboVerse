@@ -59,3 +59,41 @@ def test_the_tabletop_suite_carries_its_frozen_asset_manifest():
         if local.is_file():  # on a machine with the assets, the manifest matches them (CI has none: skipped)
             digest = hashlib.sha256(local.read_bytes()).hexdigest()
             assert digest == meta["sha256"], f"{path} differs from the frozen manifest; re-freeze deliberately"
+
+
+@pytest.mark.parametrize("name", list_suites())
+def test_every_suite_task_ships_its_instance_set(name):
+    """The instances a suite scores on live in the repository as gzip JSON with a sidecar that says where they came from."""
+    import json
+    from pathlib import Path
+
+    from metasim.utils.demo_util import load_traj_file
+
+    root = Path(__file__).resolve().parents[1]
+    suite = get_suite(name)
+    for _, entry in suite.entries():
+        assert entry.demos, f"{name}/{entry.task}: no instance set; run tools/bench/freeze_instances.py"
+        path = root / entry.demos
+        assert path.is_file() and path.name.endswith("_v2.json.gz"), f"{entry.demos} is missing or not gzip JSON"
+        data = load_traj_file(str(path))
+        sidecar = json.loads(path.with_name(path.name + ".json").read_text())
+        (robot,) = data.keys()
+        demos = data[robot]
+        assert len(demos) == sidecar["count"] == suite.protocol_for(entry).episodes, "one instance per protocol episode"
+        assert sidecar["file"]["path"] == entry.demos and sidecar["source"]["sha256"]
+        assert len(sidecar["kept_source_indices"]) == len(demos)
+        cls = get_task_class(entry.task)
+        limits = {r.name: (r.joint_limits or {}) for r in cls.scenario.robots}
+        for demo in demos:
+            assert demo["actions"], "a reference demo travels with every instance (the replay baseline needs it)"
+            for rname, lim in limits.items():
+                for joint, value in demo["init_state"].get(rname, {}).get("dof_pos", {}).items():
+                    if joint in lim:
+                        lo, hi = lim[joint]
+                        assert lo <= value <= hi, (
+                            f"{entry.task} instance starts {rname}.{joint}={value} outside [{lo}, {hi}]"
+                        )
+        if name == "tabletop-mujoco":
+            assert suite.manifest and entry.demos in suite.manifest["assets"], (
+                "the instance set is hashed in the manifest"
+            )

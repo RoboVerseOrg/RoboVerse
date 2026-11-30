@@ -68,7 +68,16 @@ def suite(monkeypatch):
 
     s = BenchmarkSuite(
         name="cli-test",
-        splits={"core": (SuiteTask("t_a", dimensions=("precision",)), "t_b")},
+        splits={
+            "core": (
+                SuiteTask(
+                    "t_a",
+                    dimensions=("precision",),
+                    demos="roboverse_pack/suites/instances/cli-test/t_a/bot_v2.json.gz",
+                ),
+                "t_b",
+            )
+        },
         protocol=EvalProtocol(episodes=2),
         simulator="mujoco",
         description="two fake tasks",
@@ -124,6 +133,16 @@ def test_bench_submit_assembles_and_checks_a_submission(suite, tmp_path, capsys)
                 "command": "python -m metasim bench suite run --suite cli-test",
                 "instance_pool_hash": "ab" * 32,
                 **({"suite": {"name": "cli-test", "split": "core"}} if tagged else {}),
+                **(
+                    {
+                        "demos": {
+                            "path": "roboverse_pack/suites/instances/cli-test/t_a/bot_v2.json.gz",
+                            "sha256": "0" * 64,
+                        }
+                    }
+                    if task == "t_a"
+                    else {}
+                ),  # t_a is scored on the suite's instance set
             },
         )
 
@@ -326,6 +345,9 @@ def test_suite_run_in_process_writes_tagged_results_and_the_report(suite, monkey
     monkeypatch.setattr(bench, "evaluate", _fake_evaluate({"t_a": (True, False), "t_b": (True, True)}))
     monkeypatch.setattr(cli, "_make_env", lambda *a, **k: _Env())
     monkeypatch.setattr(cli, "_make_policy", lambda args: (HoldPolicy(), {}))
+    overrides = []
+    monkeypatch.setattr(cli, "_apply_demos_override", lambda env, demos: overrides.append(demos))
+    monkeypatch.setattr(cli, "_demos_note", lambda demos: {"path": demos, "sha256": "0" * 64, "bytes": 1, "files": 1})
     out_dir = tmp_path / "suite"
     argv = ["bench", "suite", "run", "--suite", "cli-test", "--policy", "hold", "--isolate", "never", "--device", "cpu"]
     assert cli.main([*argv, "--out-dir", str(out_dir)]) == 0
@@ -333,6 +355,14 @@ def test_suite_run_in_process_writes_tagged_results_and_the_report(suite, monkey
     assert files == ["core__t_a__bot__hold.json", "core__t_b__bot__hold.json", "suite.json", "suite.md"]
     a = json.loads((out_dir / "core__t_a__bot__hold.json").read_text())
     assert a["notes"]["suite"] == {"name": "cli-test", "split": "core"}
+    assert a["notes"]["demos"]["path"] == "roboverse_pack/suites/instances/cli-test/t_a/bot_v2.json.gz", (
+        "the suite's instance set is recorded as what the task was scored on"
+    )
+    assert overrides == ["roboverse_pack/suites/instances/cli-test/t_a/bot_v2.json.gz", None], (
+        "the env of t_a was pointed at the instance set; t_b has none"
+    )
+    b = json.loads((out_dir / "core__t_b__bot__hold.json").read_text())
+    assert "demos" not in b["notes"]
     assert a["notes"]["command"].startswith("python -m metasim bench suite run --suite cli-test"), (
         "a result records the command that produced it"
     )

@@ -7,9 +7,15 @@ This page says what is scored and what a number means; [usage](usage.md) lists e
 
 ## What is scored
 
-An **episode** starts from a fixed **instance** (an initial state from the task's recorded demos, with a
-content-addressed id) and runs the policy until the task reports success, the task's own time-out, or the
-protocol's episode cap. The task's per-step success predicate becomes one verdict per episode through the
+An **episode** starts from a fixed **instance** (an initial state with a content-addressed id and a reference
+demo) and runs the policy until the task reports success, the task's own time-out, or the protocol's episode
+cap. A suite scores each task on an **instance set that ships with the repository**
+(`roboverse_pack/suites/instances/<suite>/<task>/<robot>_v2.json.gz`, gzip JSON, one instance per protocol
+episode), frozen by `tools/bench/freeze_instances.py` from the task's published demos: the first instances in
+file order whose initial state is inside the robot's joint limits and whose reference demo replays on the
+suite's engine, with a sidecar naming the source file, the kept indices and every skipped one with its reason.
+The replay baseline of a set is therefore 1.0 by construction, and a number does not depend on what a path on
+the Hub holds today. The task's per-step success predicate becomes one verdict per episode through the
 protocol's **success rule** (`first`: held at any step; `final`: at the last step; `held`: for *n*
 consecutive steps). A run's **success rate** is the fraction of solved episodes, always reported with a
 95% Wilson interval; a suite's number is the **task-macro** mean over its tasks and is `INCOMPLETE` until
@@ -62,7 +68,9 @@ Assets live on the Hugging Face Hub, where a path can change under a name. A sui
 `tools/assets/freeze_suite_manifest.py`): every file its tasks load with its sha256, and the Hub revision.
 `bench suite run` pins downloads to that revision and exits 1 when the loaded bytes differ from the manifest
 (`--allow-unpinned-assets` for a local experiment, which the result then says); the leaderboard refuses such a
-row. Re-publishing an asset or a demo set means re-freezing the manifest in the same pull request.
+row, and a row scored on anything but the suite's instance set. Re-publishing an asset, or re-freezing an
+instance set, means re-freezing the manifest in the same pull request; a new instance set is a new instance
+pool, so earlier rows stop being comparable with new ones.
 
 Two results are **comparable** (`metasim.bench.result_key`) when task, robots, simulator, `num_envs`,
 instance pool and protocol agree; `bench summarize` pools exactly those, and names a policy with its
