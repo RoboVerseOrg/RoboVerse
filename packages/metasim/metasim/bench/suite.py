@@ -21,7 +21,7 @@ from typing import Any
 
 from loguru import logger as log
 
-from .access import AccessProfile
+from .access import ACCESS_PROFILES, AccessProfile
 from .protocol import EvalProtocol
 from .result import BenchmarkResult, wilson_interval
 
@@ -251,6 +251,27 @@ def manifest_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[st
     return problems
 
 
+def instance_set_hash(demos: str) -> str | None:
+    """The ``instance_pool_hash`` recorded in the sidecar of a suite's instance set, or None when it has none.
+
+    ``tools/bench/freeze_instances.py`` writes ``<set>.json`` next to the set with the fingerprint ``evaluate`` computes
+    on it, so a result's ``notes.instance_pool_hash`` can be checked without loading the set into a simulator. The
+    path is repository-relative, so the check needs the repository root as the working directory (as every asset
+    path does).
+    """
+    import json
+    from pathlib import Path
+
+    sidecar = Path(f"{demos}.json")
+    if not sidecar.is_file():
+        return None
+    try:
+        value = json.loads(sidecar.read_text()).get("instance_pool_hash")
+    except (OSError, ValueError):
+        return None
+    return str(value) if value else None
+
+
 LEARNED_FAMILIES = ("il", "rl", "vla")
 """Policy families whose number depends on weights: a submission must say where those weights are."""
 
@@ -309,6 +330,28 @@ def submission_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[
         )
     elif entry is not None and not entry.demos and scored_on:
         problems.append(f"scored on a --demos override ({scored_on}) the suite does not define for {result.task!r}")
+    expected_hash = instance_set_hash(entry.demos) if entry is not None and entry.demos else None
+    if expected_hash and notes.get("instance_pool_hash") and notes["instance_pool_hash"] != expected_hash:
+        problems.append(
+            f"notes.instance_pool_hash {str(notes['instance_pool_hash'])[:12]} is not the hash of the suite's instance "
+            f"set ({expected_hash[:12]}, from {entry.demos}.json): the episodes did not run on the set"
+        )
+    if result.num_envs != 1:
+        problems.append(
+            f"run with num_envs={result.num_envs}; a suite's official protocol is num_envs=1 (a handler seeds a batch "
+            "at once, so another batch size is another draw of randomness)"
+        )
+    access = result.protocol.get("access") if isinstance(result.protocol, dict) else None
+    if isinstance(access, dict) and access.get("name") in ACCESS_PROFILES:
+        try:
+            claimed = AccessProfile.from_dict(access)
+        except (TypeError, ValueError):
+            claimed = None
+        if claimed is not None and claimed.to_dict() != ACCESS_PROFILES[access["name"]].to_dict():
+            problems.append(
+                f"the access profile is named {access['name']!r} but differs from that preset; a leaderboard column "
+                "is one preset, a custom profile needs its own name"
+            )
     if notes.get("instance_problems"):
         problems.append(
             f"{len(notes['instance_problems'])} instance(s) start outside the robot's joint limits "

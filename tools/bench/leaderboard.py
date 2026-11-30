@@ -25,6 +25,7 @@ import dataclasses
 import hashlib
 import json
 import re
+import subprocess
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -99,6 +100,12 @@ def load_all() -> dict[str, list[Submission]]:
             validate_result(data, require_provenance=True)  # a bad file fails the build, not the reader
             result = BenchmarkResult.from_dict(data)
             found = submission_problems(result, suite)
+            commit = result.provenance.get("git_commit") if isinstance(result.provenance, dict) else None
+            if commit and not commit_known(str(commit)):
+                found = [
+                    *found,
+                    f"commit {str(commit)[:12]} is not in this repository; a row must be re-runnable at it",
+                ]
             if found:
                 if provisional is None:
                     raise ValueError(
@@ -111,6 +118,19 @@ def load_all() -> dict[str, list[Submission]]:
             results.append(result)
         by_suite[suite_name].append(Submission(suite_name, name, results, files, provisional, problems, verified))
     return by_suite
+
+
+def commit_known(sha: str, *, repo: Path = REPO) -> bool:
+    """Whether ``sha`` is a commit of this repository (``git cat-file -e``); True when there is no git to ask."""
+    try:
+        done = subprocess.run(
+            ["git", "-C", str(repo), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, text=True, check=False
+        )
+    except OSError:
+        return True
+    if done.returncode == 128 and "not a git repository" in (done.stderr or "").lower():
+        return True  # an exported tree: nothing to check against
+    return done.returncode == 0
 
 
 def _tier(result) -> str:

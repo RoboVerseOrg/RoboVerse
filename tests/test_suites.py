@@ -81,6 +81,7 @@ def test_every_suite_task_ships_its_instance_set(name):
         demos = data[robot]
         assert len(demos) == sidecar["count"] == suite.protocol_for(entry).episodes, "one instance per protocol episode"
         assert sidecar["file"]["path"] == entry.demos and sidecar["source"]["sha256"]
+        assert len(sidecar.get("instance_pool_hash") or "") == 64, "the gate compares results against this hash"
         assert len(sidecar["kept_source_indices"]) == len(demos)
         cls = get_task_class(entry.task)
         limits = {r.name: (r.joint_limits or {}) for r in cls.scenario.robots}
