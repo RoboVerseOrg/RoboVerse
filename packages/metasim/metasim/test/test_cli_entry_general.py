@@ -555,3 +555,24 @@ def test_command_line_is_the_invocation_main_parsed(monkeypatch, capsys):
     monkeypatch.setattr(registry, "list_tasks", lambda: [])
     assert cli.main(["bench", "list", "--filter", "a b"]) == 0
     assert cli._command_line() == "python -m metasim bench list --filter 'a b'"
+
+
+def test_importing_the_bench_raises_no_deprecation_warning():
+    """`python -m metasim ...` must not greet a newcomer with a FutureWarning (torch.jit.script did, on every start)."""
+    import subprocess
+    import sys
+
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-W",
+            "error::FutureWarning",
+            "-W",
+            "error::DeprecationWarning:metasim",
+            "-c",
+            "import metasim.bench, metasim.__main__",
+        ],
+        check=False, capture_output=True,
+        text=True,
+    )
+    assert done.returncode == 0, done.stderr[-2000:]
