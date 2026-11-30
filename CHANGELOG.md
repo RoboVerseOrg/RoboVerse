@@ -12,11 +12,6 @@ release.
 
 ## [Unreleased]
 
-### Added
-- `tools/release/wheel_check.py` (run after every build in CI and on the tag path) asserts the built wheels carry what the benchmark needs: the suite instance sets and their sidecars, the suite manifests, `metasim.toml`'s content roots, the NOTICE files. The first build after the instance sets landed shipped the sidecars but not the sets (`*.json.gz` was not package data), which this would have caught.
-- `tools/bench/freeze_instances.py` records each set's `instance_pool_hash` in the sidecar, which the submission gate compares against; `tools/bench/leaderboard.py` refuses a row whose recorded commit is not on main's history (nobody could check it out to re-run it).
-- The tabletop-mujoco suite scores each task on a frozen instance set shipped with the repository (`roboverse_pack/suites/instances/tabletop-mujoco/<task>/franka_v2.json.gz`, 50 instances, one per protocol episode): the first published instances whose initial state is inside the joint limits and whose reference demo replays on MuJoCo, written by `tools/bench/freeze_instances.py` with a sidecar that names the source file and every skipped instance. This replaces the Hub demo files as the scoring set (the shipped lift_peg_upright start was unphysical; pick_cube's demos replayed at 0.8) and is hashed in the suite manifest.
-
 ## [1.0.0] - 2026-11-30
 
 ### Added
@@ -59,6 +54,9 @@ release.
 - Three start pages (`docs/source/start/`): evaluate a policy in ten minutes, add a task, add a robot: the contract and the commands, with the gate as the review.
 - `docs/source/dataset_benchmark/dataset/generate_robot_docs.py` regenerates `robots.md` from the robot configs; the hand-written table listed robots that had no config.
 - `roboverse_learn/vla/bench_policy.py`: `EEDeltaPolicy` turns an end-effector-delta VLA (image + instruction -> translation, rotation, gripper) into joint targets through the robot's kinematics, and `OpenVLAPolicy` wraps `openvla/openvla-7b` for `python -m metasim bench serve`, so an off-the-shelf generalist is scored on the tabletop suite under the `visual` tier with the same protocol as every other method.
+- `tools/release/wheel_check.py` (run after every build in CI and on the tag path) asserts the built wheels carry what the benchmark needs: the suite instance sets and their sidecars, the suite manifests, `metasim.toml`'s content roots, the NOTICE files. The first build after the instance sets landed shipped the sidecars but not the sets (`*.json.gz` was not package data), which this would have caught.
+- `tools/bench/freeze_instances.py` records each set's `instance_pool_hash` in the sidecar, which the submission gate compares against; `tools/bench/leaderboard.py` refuses a row whose recorded commit is not on main's history (nobody could check it out to re-run it).
+- The tabletop-mujoco suite scores each task on a frozen instance set shipped with the repository (`roboverse_pack/suites/instances/tabletop-mujoco/<task>/franka_v2.json.gz`, 50 instances, one per protocol episode): the first published instances whose initial state is inside the joint limits and whose reference demo replays on MuJoCo, written by `tools/bench/freeze_instances.py` with a sidecar that names the source file and every skipped instance. This replaces the Hub demo files as the scoring set (the shipped lift_peg_upright start was unphysical; pick_cube's demos replayed at 0.8) and is hashed in the suite manifest.
 
 ### Changed
 - `tools/install/isaacsim6.sh` replaces `isaacsim5.sh`: the Isaac backend is installed as Isaac Sim 6.0.1 + Isaac Lab release/3.0.0 (Python 3.12, torch 2.11+cu130), verified on RTX 5090 with the 595 driver. See MetaSim's changelog for the handler changes.

@@ -7,15 +7,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- A relative path whose first segment is an installed package (`roboverse_pack/suites/instances/...`) resolves next to that package when the working directory lacks it (`metasim.utils.hf_util.shipped_path`, used by the asset, directory and demo-file resolvers), and is never fetched from the Hub: a wheel installed anywhere scores a suite on its shipped instance sets.
-- The wheel ships a `NOTICE` (Apache-2.0 §4(d)) naming the Isaac Lab and HandsOn code it includes, next to `LICENSE.isaaclab` and `LICENSE.handson`; `tools/release/wheel_check.py` requires it.
-- `submission_problems` also refuses a result whose `notes.instance_pool_hash` is not the hash recorded in the suite instance set's sidecar (`metasim.bench.instance_set_hash`; the episodes did not run on the set), a result with `num_envs != 1` (a suite's official protocol), and an access profile that borrows a preset's name but differs from it.
-- `SuiteTask.demos`: the instance set a suite scores a task on, a repository-relative demo file that `bench suite run` applies in both execution modes and records as `notes.demos`; `submission_problems` refuses a result scored on anything else (or on a `--demos` override the suite does not define). `metasim.utils.demo_util` reads and writes `.json.gz` trajectory files (gzip JSON: readable, no pickle), the format the repository's instance sets use.
-
-### Fixed
-- Importing MetaSim no longer prints torch's `torch.jit.script` FutureWarning on every `python -m metasim` start (torch >= 2.15): the decorators in `metasim.utils.math` are gone and the functions run as plain Python with the same results.
-
 ## [1.0.0] - 2026-11-30
 
 ### Added
@@ -98,6 +89,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `metasim.bench.skills`: scripted manipulation skills on the policy contract (`ArmModel`: forward kinematics and damped-least-squares IK from the robot's own MJCF; `MoveTo`, `MoveJoints`, `Gripper`; `pick`, `place_on`, `push_to`, `stand_upright` plans) and `ScriptedPolicy`, the privileged "knows the poses" baseline: on the tabletop-mujoco suite it scores 0.90 task-macro over 10 episodes per task (pick 1.0, stack 0.9, push 1.0, pull 0.7, peg 0.9) against the replay ceiling of 0.96.
 - `metasim.bench.agent.LLMAgentPolicy`: a language-model agent (Anthropic Messages API, tool use) that plans with the skills as tools and reports `llm_calls` / `llm_tokens` / `tool_calls` for the tier budgets. Under `agent-privileged` (poses + image) it solves the suite with about one model call per episode; under `agent-skills` (image only) it has to estimate positions from the picture and scores near zero, which is the gap the tier is meant to measure.
 - `python -m metasim bench matrix <results...>`: methods x information-access tiers in one table (task-macro success, task and episode counts, partial task sets starred) plus the per-task rows with Wilson intervals; `BenchmarkResult.policy["family"]` records a policy's method family (`vla`, `il`, `rl`, `agent`, `scripted`, `baseline`) when the policy declares one; `bench serve` advertises it in `/metadata` and `RemotePolicy` carries it, so a served policy is recorded like a local one.
+- A relative path whose first segment is an installed package (`roboverse_pack/suites/instances/...`) resolves next to that package when the working directory lacks it (`metasim.utils.hf_util.shipped_path`, used by the asset, directory and demo-file resolvers), and is never fetched from the Hub: a wheel installed anywhere scores a suite on its shipped instance sets.
+- The wheel ships a `NOTICE` (Apache-2.0 §4(d)) naming the Isaac Lab and HandsOn code it includes, next to `LICENSE.isaaclab` and `LICENSE.handson`; `tools/release/wheel_check.py` requires it.
+- `submission_problems` also refuses a result whose `notes.instance_pool_hash` is not the hash recorded in the suite instance set's sidecar (`metasim.bench.instance_set_hash`; the episodes did not run on the set), a result with `num_envs != 1` (a suite's official protocol), and an access profile that borrows a preset's name but differs from it.
+- `SuiteTask.demos`: the instance set a suite scores a task on, a repository-relative demo file that `bench suite run` applies in both execution modes and records as `notes.demos`; `submission_problems` refuses a result scored on anything else (or on a `--demos` override the suite does not define). `metasim.utils.demo_util` reads and writes `.json.gz` trajectory files (gzip JSON: readable, no pickle), the format the repository's instance sets use.
 
 ### Changed
 - `bench matrix` never pools engines: when the result files span several simulators the method row is suffixed `@<simulator>` (`replay @mujoco`, `replay @isaacsim`).
@@ -238,6 +233,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `bench run` and `bench suite run` save the result before closing the simulator; on Isaac Sim 6 the process ends inside `close()`, so every Isaac result file was lost (only the episode stream survived). A CLI test enforces the order.
 - `state_tensor_to_nested` raised `StopIteration` for a scene-only scenario (the articulation in the scene MJCF, no objects, no robots), so every such task crashed at its first `reset`; the batch size now comes from the handler and the env states are empty.
 - `bench run` crashed with `AttributeError` when its first episode finished: the per-episode stream (`<out>.episodes.jsonl`) serialised `EpisodeResult` through a `to_dict()` it does not have. It uses `dataclasses.asdict`; a CLI test now drives `_bench_run` through a finished episode.
+- Importing MetaSim no longer prints torch's `torch.jit.script` FutureWarning on every `python -m metasim` start (torch >= 2.15): the decorators in `metasim.utils.math` are gone and the functions run as plain Python with the same results.
 
 ## [0.2.0] - 2026-05-31
 
