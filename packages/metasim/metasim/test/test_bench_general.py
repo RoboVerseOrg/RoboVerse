@@ -1479,3 +1479,15 @@ def test_demo_file_is_resolved_by_the_loaders_rule(tmp_path, monkeypatch):
     env.scenario = SimpleNamespace(robots=[SimpleNamespace(name="bot")])
     note = _demo_file(env)
     assert note["path"] == "roboverse_data/trajs/t/v2/bot_v2.pkl" and note["bytes"] == 4 and len(note["sha256"]) == 64
+
+
+def test_evaluate_records_out_of_limit_initial_states_in_the_result():
+    """A pool whose states put a joint outside its limits is scored, but the result says so and cannot be submitted."""
+    good = {**_state(0), "robots": {"bot": {"dof_pos": {"j0": 0.5, "j1": 0.0}}}}
+    bad = {**_state(1), "robots": {"bot": {"dof_pos": {"j0": 1.5, "j1": 0.0}}}}
+    env = _limited_env([good, bad])
+    result = evaluate(env, HoldPolicy(), EvalProtocol(episodes=2))
+    assert result.notes["instance_problems"] == ["instance 1: bot.j0=1.500 outside [0.000, 1.000]"]
+    validate_result(result.to_dict())
+    env = _limited_env([good, good])
+    assert "instance_problems" not in evaluate(env, HoldPolicy(), EvalProtocol(episodes=2)).notes

@@ -25,7 +25,15 @@ from loguru import logger as log
 from metasim.utils.log import warn_once
 
 from .access import AccessProfile, restrict_observation, usage_report
-from .instances import TaskInstance, demo_budget, expects_instances, instance_pool, plan_instances, pool_fingerprint
+from .instances import (
+    TaskInstance,
+    demo_budget,
+    expects_instances,
+    instance_pool,
+    plan_instances,
+    pool_fingerprint,
+    validate_instances,
+)
 from .policy import Policy, PolicyContext, PolicyError
 from .prompts import DRAW_REVISION, task_prompt_bank
 from .protocol import EvalProtocol
@@ -349,6 +357,12 @@ def evaluate(
             "resets would not be comparable with runs on the recorded instances. Download the demos, pass --demos, or "
             "record them with `bench record` (which evaluates from the task's own initial states on purpose)"
         )
+    instance_problems = validate_instances(env, pool)
+    if instance_problems:
+        log.warning(
+            f"bench: {len(instance_problems)} instance(s) of {name} start outside the robot's joint limits; the result "
+            f"records them (notes.instance_problems) and cannot enter the leaderboard. First: {instance_problems[0]}"
+        )
     bank = task_prompt_bank(env)
     plan = plan_instances(pool, protocol, prompts=bank, task=name)
     task_cap = int(getattr(env, "max_episode_steps", 0) or 0)
@@ -571,6 +585,7 @@ def evaluate(
         notes={
             "instance_pool": len(pool),
             "instance_pool_hash": pool_fingerprint(pool),
+            **({"instance_problems": instance_problems} if instance_problems else {}),
             **({"demo_file": demo_file} if (demo_file := _demo_file(env)) else {}),
             "instruction": ctx.instruction or (bank.canonical if bank else None),
             "task_class": type(env).__qualname__,

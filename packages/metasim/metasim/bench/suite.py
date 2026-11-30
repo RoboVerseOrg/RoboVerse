@@ -291,6 +291,12 @@ def submission_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[
         problems.append("the command that produced it was not recorded (notes.command)")
     if not notes.get("instance_pool_hash"):
         problems.append("the instance pool was not fingerprinted (notes.instance_pool_hash)")
+    if notes.get("instance_problems"):
+        problems.append(
+            f"{len(notes['instance_problems'])} instance(s) start outside the robot's joint limits "
+            "(notes.instance_problems); an unphysical start is resolved differently by every engine, so the number "
+            "is not reproducible: fix the demo file before scoring on it"
+        )
     demos = notes.get("demos")
     if demos is not None and not (isinstance(demos, dict) and demos.get("sha256")):
         problems.append("notes.demos names a demo file without its sha256; a local demo file is not reproducible")
