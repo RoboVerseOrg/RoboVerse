@@ -1145,3 +1145,32 @@ def test_submission_gate_checks_the_set_hash_the_batch_size_and_preset_tiers(tmp
     assert not any("differs from that preset" in p for p in submission_problems(result, pinned))
     result.protocol["access"] = {**visual, "observation": "privileged"}  # a "visual" tier that sees everything
     assert any("named 'visual' but differs from that preset" in p for p in submission_problems(result, pinned))
+
+
+def test_files_shipped_inside_an_installed_package_resolve_from_any_directory(tmp_path, monkeypatch):
+    """A `roboverse_pack/...` path is found next to the installed package when the working directory lacks it."""
+
+    from metasim.utils import hf_util
+    from metasim.utils.demo_util.demo_util import _resolve_traj_file
+    from metasim.utils.trajectory import _resolve_dir, resolve_demo_file
+
+    site = tmp_path / "site"
+    pkg = site / "fake_content_pack" / "suites" / "instances" / "s" / "t"
+    pkg.mkdir(parents=True)
+    (site / "fake_content_pack" / "__init__.py").write_text("")
+    (pkg / "bot_v2.json.gz").write_bytes(b"\x1f\x8b")
+    monkeypatch.syspath_prepend(str(site))
+    (tmp_path / "elsewhere").mkdir()
+    monkeypatch.chdir(tmp_path / "elsewhere")
+    rel = "fake_content_pack/suites/instances/s/t/bot_v2.json.gz"
+    assert hf_util.shipped_path(rel) == str(pkg / "bot_v2.json.gz")
+    assert hf_util.shipped_path("fake_content_pack/suites/instances/s/t") == str(pkg)
+    assert hf_util.shipped_path("roboverse_data/robots/x.xml") is None, "the Hub store is not a package"
+    assert hf_util.shipped_path("no_such_package/x") is None and hf_util.shipped_path("/abs/path") is None
+    configured, found = resolve_demo_file(rel, [])
+    assert configured == rel and found == pkg / "bot_v2.json.gz", "the configured string stays repository-relative"
+    assert _resolve_dir("fake_content_pack/suites/instances/s/t") == pkg
+    assert _resolve_traj_file("fake_content_pack/suites/instances/s/t", "bot") == str(pkg / "bot_v2.json.gz")
+    # the Hub is never asked for a shipped file
+    monkeypatch.setattr(hf_util, "_find_data_repo", lambda *a, **k: pytest.fail("the Hub was asked for a shipped file"))
+    hf_util.check_and_download_single(rel)

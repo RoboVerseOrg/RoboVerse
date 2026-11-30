@@ -21,6 +21,12 @@ def _resolve_traj_file(traj_filepath: str, robot_name: str | None) -> str:
     extensions only, so a sidecar named after the robot (``franka.json`` config, ``franka.npz``
     episode) cannot shadow the trajectory.
     """
+    if not os.path.exists(traj_filepath):
+        from metasim.utils.hf_util import shipped_path
+
+        shipped = shipped_path(traj_filepath)  # a file inside an installed package (a suite's instance set)
+        if shipped:
+            traj_filepath = shipped
     if not os.path.isdir(traj_filepath):
         return traj_filepath
     if robot_name is None:

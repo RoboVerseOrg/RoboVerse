@@ -7,10 +7,18 @@ pull request; CI validates every file against the result schema and regenerates 
 
 What a submission must contain:
 
-- the result files themselves (`bench validate` passes), unmodified;
-- a run under one information-access tier per file (the tier is recorded in `protocol.access`);
-- a served or packaged policy that a maintainer can re-run: `policy.spec`, `checkpoint_sha256` or the
-  server metadata are in the file; a row is marked verified once the nightly runner reproduces it.
+- the result files themselves (`bench validate --suite <name>` passes), unmodified;
+- a `bench suite run` on the suite's instance set (`roboverse_pack/suites/instances/<suite>/<task>/`, recorded as
+  `notes.demos` with the set's instance-pool hash), under the suite's protocol with `num_envs=1`, on the suite's
+  backend, from a clean commit on main's history;
+- a run under one information-access tier per file (the tier is recorded in `protocol.access`; a preset's name
+  means that preset);
+- a served or packaged policy that a maintainer can re-run: `policy.spec`, `checkpoint_sha256` + `checkpoint_url`
+  or the server metadata are in the file; a row is marked verified once `tools/bench/verify_submission.py` (the
+  weekly `verify-submissions` workflow, or the submitter against their own server) reproduces it.
+
+`python -m metasim bench submit <out-dir> --suite <name> --name <YYYY-MM-DD>-<name>` assembles the directory and runs
+these checks. A run that cannot meet them is listed apart and unranked with `PROVISIONAL.md` saying why.
 
 The first submission, `tabletop-mujoco/2026-11-27-poc`, is the methods x perspectives proof of concept:
 replay, hold, random, scripted skills, an LLM agent under two tiers, and OpenVLA-7B zero-shot, 10 episodes

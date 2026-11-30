@@ -162,10 +162,11 @@ the sidecar `.json` next to each set names the source file and every skipped ins
 revision (`tools/assets/freeze_suite_manifest.py --suite <name>`); `bench suite run` pins downloads to it and
 refuses a run on other bytes unless `--allow-unpinned-assets`. Re-freezing an instance set changes the
 instance-pool hash, so earlier rows stop being comparable with new ones.
-In `tabletop-mujoco` the demo budget tightens push_cube (216 steps), pull_cube (237) and
-lift_peg_upright (534). pick_cube and stack_cube keep their 250-step time-out, because their recorded
-demos run that long even when the task is solved by about step 120. Every task in the suite has a
-prompt bank with 8 training and 4 held-out paraphrases.
+In `tabletop-mujoco` the demo budget (3x the 75th-percentile reference-demo length of the instance set, clipped
+to the task's own time-out) tightens push_cube (216 steps), pull_cube (237) and lift_peg_upright (738; its set
+is scripted demos, longer than the published ones). pick_cube and stack_cube keep their 250-step time-out,
+because their reference demos run that long even when the task is solved by about step 120. Every task in the
+suite has a prompt bank with 8 training and 4 held-out paraphrases.
 
 ## Information-access tiers
 

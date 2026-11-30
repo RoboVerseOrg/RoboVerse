@@ -344,10 +344,41 @@ def _download_tree(relpath_posix: str) -> bool:
     return False
 
 
+def shipped_path(value: str) -> str | None:
+    """Where a path that names a file inside an installed package lives on this machine, or None.
+
+    Content packs ship files with their code: the benchmark instance sets are
+    ``roboverse_pack/suites/instances/<suite>/<task>/<robot>_v2.json.gz``, written relative to the repository
+    root. A checkout run from its root finds them in the working directory; a wheel installed elsewhere does
+    not, so a relative path whose first segment is an importable package (and is not ``roboverse_data``, the
+    Hub store) is also looked up next to that package's installed location (every location of a namespace
+    package). Such a path is never fetched from the Hub.
+    """
+    if not value or os.path.isabs(value):
+        return None
+    parts = value.replace(os.sep, "/").split("/")
+    if len(parts) < 2 or parts[0] in ("roboverse_data", ".", "..") or not parts[0].isidentifier():
+        return None
+    try:
+        import importlib.util
+
+        spec = importlib.util.find_spec(parts[0])
+    except (ImportError, ValueError):
+        return None
+    if spec is None:
+        return None
+    for location in list(spec.submodule_search_locations or []):
+        candidate = os.path.join(os.path.dirname(location), *parts)
+        if os.path.exists(candidate):
+            return candidate
+    return None
+
+
 def check_and_download_single(filepath: str):
     """Check if the file exists in the local directory, and download it from the huggingface dataset if it doesn't exist.
 
-    A path without a file suffix is taken to be a folder (a demo directory) and its files are fetched.
+    A path without a file suffix is taken to be a folder (a demo directory) and its files are fetched. A path that
+    names a file shipped inside an installed package (:func:`shipped_path`) is never fetched.
 
     Args:
         filepath: the filepath to check and download.
@@ -356,6 +387,9 @@ def check_and_download_single(filepath: str):
         log.warning("Received None filepath, skipping download check.")
         return
     local_exists = os.path.exists(filepath)
+    if not local_exists and shipped_path(filepath):
+        log.debug(f"File {filepath} ships with the installed package ({shipped_path(filepath)}).")
+        return
     if local_exists:
         ## In this case, the runner has the file in their local machine.
         log.debug(f"File {filepath} found in local directory.")

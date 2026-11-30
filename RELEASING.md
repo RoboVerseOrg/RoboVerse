@@ -56,14 +56,20 @@ keep both in sync.
 2. Run the `get_started` tutorials on MuJoCo and at least one other backend (`--headless`) and the
    parity scripts; record pass/skip/xfail counts and parity numbers in the release notes.
 3. Open a `chore(release): vX.Y.Z` PR that
-   - bumps `[project] version` in `pyproject.toml`,
-   - renames `## [Unreleased]` in `CHANGELOG.md` to `## [X.Y.Z] - YYYY-MM-DD` and adds a fresh
-     empty `## [Unreleased]`,
+   - bumps `[project] version` in both `pyproject.toml` files (and the `roboverse-metasim` pin at the root),
+   - renames `## [Unreleased]` in `CHANGELOG.md` **and** `packages/metasim/CHANGELOG.md` to
+     `## [X.Y.Z] - YYYY-MM-DD` and adds a fresh empty `## [Unreleased]`
+     (`python tools/release/changelog_check.py --version X.Y.Z --require-empty-unreleased` is what the tag path runs),
+   - confirms the benchmark is what it was scored on: `tools/release/lock.sh --check`,
+     `python tools/assets/freeze_suite_manifest.py --suite tabletop-mujoco --check`, and no change to
+     `roboverse_pack/suites/instances/` unless the release deliberately re-freezes a set (every row then stops being
+     comparable with the new ones; say so in the changelog).
 4. Merge it, then tag the squash commit: `git tag -a vX.Y.Z -m "RoboVerse vX.Y.Z" && git push origin vX.Y.Z`.
-5. `release.yml` runs on the tag: it verifies the tag equals the `pyproject.toml` version, builds
-   the sdist and wheel, checks them with `twine`, creates the GitHub Release with the matching
-   `CHANGELOG.md` section as body, and (when the `pypi` environment is configured, §5) publishes
-   to PyPI through trusted publishing.
+5. `release.yml` runs on the tag: it verifies the tag equals the `pyproject.toml` version and the changelog
+   guard, builds both sdists and wheels, checks them with `twine` and `tools/release/wheel_check.py` (the instance
+   sets, manifests and NOTICE files are inside), publishes the evaluation image, creates the GitHub Release with
+   the two changelog sections as body, and (when the `pypi` environment is configured and `PYPI_PUBLISH` is set,
+   §5) publishes to PyPI through trusted publishing.
 6. Announce in Discussions / Discord with the changelog link and the MetaSim version it pairs with.
 
 Patch releases: branch `release/vX.Y` from the tag, cherry-pick fixes, repeat steps 3-5 with
