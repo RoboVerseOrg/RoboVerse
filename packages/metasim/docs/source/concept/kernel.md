@@ -90,13 +90,13 @@ its engine bodies (a compound MJCF has several; a write scales all their masses 
 the mass distribution is kept, and sets every collision shape):
 
 ```python
-masses = handler.get_body_masses("g1")          # bodies in get_body_names("g1") order
+masses = handler.get_body_masses("g1")  # bodies in get_body_names("g1") order
 masses[:, handler.get_body_names("g1").index("pelvis")] += 1.0
-handler.set_body_masses("g1", masses)            # env_ids=None: all envs; scale_inertia=True by default
+handler.set_body_masses("g1", masses)  # env_ids=None: all envs; scale_inertia=True by default
 
-friction = handler.get_body_friction("g1")      # NaN for a body with no collision shape
+friction = handler.get_body_friction("g1")  # NaN for a body with no collision shape
 friction[:] = 0.6
-handler.set_body_friction("g1", friction)        # every collision shape of each body; NaN entries ignored
+handler.set_body_friction("g1", friction)  # every collision shape of each body; NaN entries ignored
 handler.set_body_restitution("g1", torch.zeros_like(friction))  # warns on MuJoCo / Newton, see below
 ```
 
