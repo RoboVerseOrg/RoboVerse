@@ -7,7 +7,9 @@ import pickle
 import yaml
 
 #: File extensions the loader dispatches on; the directory resolver searches the same set.
-TRAJ_SUFFIXES = (".pkl", ".pkl.gz", ".json", ".yaml", ".yml")
+TRAJ_SUFFIXES = (".pkl", ".pkl.gz", ".json", ".json.gz", ".yaml", ".yml")
+"""``.json.gz`` is the format the benchmark instance sets in the repository use: gzip-compressed JSON, so a
+reviewer can read it and nothing executes on load (a pickle does)."""
 
 
 class TrajectoryFileError(RuntimeError):
@@ -33,6 +35,9 @@ def load_traj_file(path: str):
     elif path.endswith(".pkl.gz"):
         with gzip.open(path, "rb") as f:
             return pickle.load(f)
+    elif path.endswith(".json.gz"):
+        with gzip.open(path, "rt", encoding="utf-8") as f:
+            return json.load(f)
     elif path.endswith(".json"):
         with open(path) as f:
             return json.load(f)
@@ -56,6 +61,9 @@ def save_traj_file(data: dict, path: str):
     elif path.endswith(".pkl.gz"):
         with gzip.open(path, "wb", compresslevel=1) as f:
             pickle.dump(data, f)
+    elif path.endswith(".json.gz"):
+        with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as f:
+            json.dump(data, f, separators=(",", ":"))
     elif path.endswith(".json"):
         with open(path, "w") as f:
             json.dump(data, f)

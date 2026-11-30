@@ -39,7 +39,7 @@ def _sha256(path: Path) -> str:
 
 def _relative(path: Path, configured: str) -> str:
     """The manifest key: the configured ``roboverse_data/...`` path, or the path relative to the data root."""
-    if configured.startswith("roboverse_data/"):
+    if configured.startswith(("roboverse_data/", "roboverse_pack/")):  # Hub assets, or instance sets in the repository
         return configured
     text = path.as_posix()
     marker = "roboverse_data/"
@@ -73,6 +73,8 @@ def collect(suite_name: str, *, sim: str | None, device: str) -> dict:
         if entry.robots:
             scenario = scenario.replace(robots=list(entry.robots))
         env = cls(scenario, device)
+        if entry.demos:  # the suite scores on its own instance set, so that is the demo file to freeze
+            env.traj_filepath = entry.demos
         try:
             loaded: list[str] = []
             # the launched handler's scenario, the one provenance hashes: a task may add objects or a scene on construction

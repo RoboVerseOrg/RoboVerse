@@ -36,12 +36,18 @@ class SuiteTask:
         protocol: Field overrides on the suite protocol for this task (``{"episodes": 50}``).
         dimensions: Capability tags the task tests (``"precision"``, ``"long_horizon"``, ``"articulation"``, …);
             the report aggregates task-macro success per tag so a policy's profile is visible, not one number.
+        demos: The instance set the suite scores this task on, as a path relative to the repository root
+            (``roboverse_pack/suites/instances/<suite>/<task>/<robot>_v2.json.gz``), instead of the task's own demo
+            file. A benchmark's instances are part of the benchmark: shipping them with the code, hashed in the
+            suite manifest, makes a number independent of what a path on the Hub holds today. ``None`` = the task's
+            own demos.
     """
 
     task: str
     robots: tuple[str, ...] = ()
     protocol: Mapping[str, Any] = field(default_factory=dict)
     dimensions: tuple[str, ...] = ()
+    demos: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "robots", tuple(self.robots))
@@ -291,6 +297,18 @@ def submission_problems(result: BenchmarkResult, suite: BenchmarkSuite) -> list[
         problems.append("the command that produced it was not recorded (notes.command)")
     if not notes.get("instance_pool_hash"):
         problems.append("the instance pool was not fingerprinted (notes.instance_pool_hash)")
+    entry = next(
+        (e for _, e in suite.entries() if e.task == result.task and (not e.robots or tuple(e.robots) == tuple(robots))),
+        None,
+    )
+    scored_on = notes.get("demos", {}).get("path") if isinstance(notes.get("demos"), dict) else None
+    own = "the task's own demos"
+    if entry is not None and entry.demos and scored_on != entry.demos:
+        problems.append(
+            f"scored on {scored_on or own}; the suite scores {result.task!r} on its instance set {entry.demos}"
+        )
+    elif entry is not None and not entry.demos and scored_on:
+        problems.append(f"scored on a --demos override ({scored_on}) the suite does not define for {result.task!r}")
     if notes.get("instance_problems"):
         problems.append(
             f"{len(notes['instance_problems'])} instance(s) start outside the robot's joint limits "

@@ -89,6 +89,7 @@ def _result(
         "command": COMMAND,
         "instance_pool_hash": "ab" * 32,
         **({"demo_file": demo_file} if demo_file else {}),
+        **({"demos": demo_file} if demo_file else {}),  # the suite's instance set, as `bench suite run` records it
         **({"suite": {"name": SUITE, "split": "core"}} if tagged else {}),
         **(notes_extra or {}),
     }
@@ -190,7 +191,7 @@ def test_an_unreproducible_file_fails_the_build_unless_the_submission_says_it_is
                 (True,),
                 notes_extra={
                     "demo_file": {
-                        "path": "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz",
+                        "path": "roboverse_pack/suites/instances/tabletop-mujoco/pick_cube/franka_v2.json.gz",
                         "sha256": "f" * 64,
                         "bytes": 1,
                     }

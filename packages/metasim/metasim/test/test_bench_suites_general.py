@@ -1068,3 +1068,47 @@ def test_cli_record_drives_the_recorder_and_prints_what_was_kept(monkeypatch, tm
         == 0
     )
     assert calls["success_only"] is False
+
+
+def test_submission_gate_holds_a_result_to_the_suites_instance_set():
+    from metasim.bench import SuiteTask, submission_problems
+
+    pinned = BenchmarkSuite(
+        name="pinned",
+        splits={"core": (SuiteTask("t", demos="roboverse_pack/suites/instances/pinned/t/bot_v2.json.gz"), "u")},
+        simulator="fake",
+    )
+    result = _result("t", 1, 1)
+    result.notes["demos"] = {"path": "roboverse_pack/suites/instances/pinned/t/bot_v2.json.gz", "sha256": "a" * 64}
+    assert not any("instance set" in p or "--demos override" in p for p in submission_problems(result, pinned))
+    result.notes["demos"]["path"] = "scratch/my_demos/bot_v2.pkl.gz"
+    assert any("the suite scores 't' on its instance set" in p for p in submission_problems(result, pinned))
+    result.notes.pop("demos")
+    assert any("scored on the task's own demos; the suite scores 't'" in p for p in submission_problems(result, pinned))
+    other = _result("u", 1, 1)
+    other.notes["demos"] = {"path": "scratch/x/bot_v2.pkl.gz", "sha256": "a" * 64}
+    assert any("--demos override" in p for p in submission_problems(other, pinned))
+
+
+def test_gzip_json_is_a_trajectory_format(tmp_path):
+    """The repository's instance sets are gzip JSON: readable, pickle-free, and resolved like any other demo file."""
+    from metasim.utils.demo_util import load_traj_file, save_traj_file
+    from metasim.utils.demo_util.demo_util import _resolve_traj_file
+    from metasim.utils.demo_util.loader import TRAJ_SUFFIXES
+
+    assert ".json.gz" in TRAJ_SUFFIXES
+    data = {
+        "bot": [
+            {
+                "init_state": {"bot": {"pos": [0.0, 0.0, 0.0], "rot": [1.0, 0.0, 0.0, 0.0], "dof_pos": {"j0": 0.5}}},
+                "actions": [{"bot": {"dof_pos_target": {"j0": 0.6}}}],
+                "states": None,
+            }
+        ]
+    }
+    folder = tmp_path / "v2"
+    folder.mkdir()
+    save_traj_file(data, str(folder / "bot_v2.json.gz"))
+    assert load_traj_file(str(folder / "bot_v2.json.gz")) == data
+    assert _resolve_traj_file(str(folder), "bot") == str(folder / "bot_v2.json.gz")
+    assert (folder / "bot_v2.json.gz").read_bytes()[:2] == b"\x1f\x8b", "gzip, not a pickle"

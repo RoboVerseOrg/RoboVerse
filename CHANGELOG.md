@@ -12,6 +12,9 @@ release.
 
 ## [Unreleased]
 
+### Added
+- The tabletop-mujoco suite scores each task on a frozen instance set shipped with the repository (`roboverse_pack/suites/instances/tabletop-mujoco/<task>/franka_v2.json.gz`, 50 instances, one per protocol episode): the first published instances whose initial state is inside the joint limits and whose reference demo replays on MuJoCo, written by `tools/bench/freeze_instances.py` with a sidecar that names the source file and every skipped instance. This replaces the Hub demo files as the scoring set (the shipped lift_peg_upright start was unphysical; pick_cube's demos replayed at 0.8) and is hashed in the suite manifest.
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

@@ -275,25 +275,25 @@
       "sha256": "1414ff6358dda4f1c66d8021d473a7940ddbcbece66e0ab61156af395112d3a2",
       "bytes": 14690
     },
-    "roboverse_data/trajs/maniskill/lift_peg_upright/v2/franka_v2.pkl.gz": {
-      "sha256": "9f78e4adcd17457e67fb414a2f236caab1a206c6d2d07ca1ef641707d1ca5e4d",
-      "bytes": 55279
+    "roboverse_pack/suites/instances/tabletop-mujoco/lift_peg_upright/franka_v2.json.gz": {
+      "sha256": "141be78c36a059ebd49fa42dce9970d081db101bc3092d3a4e03f1c69f58ee47",
+      "bytes": 663657
     },
-    "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz": {
-      "sha256": "edcc2d469b8fb5ea538a1bdf13b45e6c8e9f7278b5b642f5cb2f62ff849cbe63",
-      "bytes": 7586193
+    "roboverse_pack/suites/instances/tabletop-mujoco/pick_cube/franka_v2.json.gz": {
+      "sha256": "693b2e4a8b524bf9e011be8d284aea00d79c9b1805bb92108cfadf85815696ac",
+      "bytes": 376314
     },
-    "roboverse_data/trajs/maniskill/pull_cube/v2/franka_v2.pkl.gz": {
-      "sha256": "498ea44b2ea6c12e65d237a6a19a6847d85570abd9bb813b7f7ff031f3217ed8",
-      "bytes": 474958
+    "roboverse_pack/suites/instances/tabletop-mujoco/pull_cube/franka_v2.json.gz": {
+      "sha256": "f641bea238a2af5b542cd6668be7d1dfaceca689f1553b94699c6c7f33b103d3",
+      "bytes": 271951
     },
-    "roboverse_data/trajs/maniskill/push_cube/v2/franka_v2.pkl.gz": {
-      "sha256": "98972f43119f089cc8e9c9a730879757b947ec855518c841107f7c73f5cdafc6",
-      "bytes": 2228838
+    "roboverse_pack/suites/instances/tabletop-mujoco/push_cube/franka_v2.json.gz": {
+      "sha256": "c3d7a472263261fd2258577c9a3c14c479f2c479b387492be3a32bee6783faf7",
+      "bytes": 243220
     },
-    "roboverse_data/trajs/maniskill/stack_cube/v2/franka_v2.pkl.gz": {
-      "sha256": "b8c3f59fc418dc69f2aba8f2bd601211a22cccfd67d862ecb7eb762fa86acda8",
-      "bytes": 6332794
+    "roboverse_pack/suites/instances/tabletop-mujoco/stack_cube/franka_v2.json.gz": {
+      "sha256": "cf5f77a41d45e3d4eb93fc39a9a59d5b204949d24ff177b552b203f0374cdcab",
+      "bytes": 487771
     }
   },
   "tasks": {
@@ -302,35 +302,35 @@
       "assets": [
         "roboverse_data/robots/franka/mjcf/panda.xml"
       ],
-      "demo_file": "roboverse_data/trajs/maniskill/pick_cube/v2/franka_v2.pkl.gz"
+      "demo_file": "roboverse_pack/suites/instances/tabletop-mujoco/pick_cube/franka_v2.json.gz"
     },
     "stack_cube": {
       "split": "core",
       "assets": [
         "roboverse_data/robots/franka/mjcf/panda.xml"
       ],
-      "demo_file": "roboverse_data/trajs/maniskill/stack_cube/v2/franka_v2.pkl.gz"
+      "demo_file": "roboverse_pack/suites/instances/tabletop-mujoco/stack_cube/franka_v2.json.gz"
     },
     "push_cube": {
       "split": "core",
       "assets": [
         "roboverse_data/robots/franka/mjcf/panda.xml"
       ],
-      "demo_file": "roboverse_data/trajs/maniskill/push_cube/v2/franka_v2.pkl.gz"
+      "demo_file": "roboverse_pack/suites/instances/tabletop-mujoco/push_cube/franka_v2.json.gz"
     },
     "pull_cube": {
       "split": "core",
       "assets": [
         "roboverse_data/robots/franka/mjcf/panda.xml"
       ],
-      "demo_file": "roboverse_data/trajs/maniskill/pull_cube/v2/franka_v2.pkl.gz"
+      "demo_file": "roboverse_pack/suites/instances/tabletop-mujoco/pull_cube/franka_v2.json.gz"
     },
     "lift_peg_upright": {
       "split": "core",
       "assets": [
         "roboverse_data/robots/franka/mjcf/panda.xml"
       ],
-      "demo_file": "roboverse_data/trajs/maniskill/lift_peg_upright/v2/franka_v2.pkl.gz"
+      "demo_file": "roboverse_pack/suites/instances/tabletop-mujoco/lift_peg_upright/franka_v2.json.gz"
     }
   }
 }
