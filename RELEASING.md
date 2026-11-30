@@ -114,10 +114,21 @@ JSON
 gh api -X PATCH repos/RoboVerseOrg/RoboVerse -F allow_squash_merge=true -F allow_merge_commit=false \
   -F allow_rebase_merge=false -F delete_branch_on_merge=true -f squash_merge_commit_title=PR_TITLE \
   -f squash_merge_commit_message=PR_BODY
-# Actions: read-only default token, only the actions this repo uses, SHA pinning required
+# Actions: read-only default token (jobs that write declare it); "create and approve pull requests" on, so the
+# weekly verify-submissions job can open its PR; only the actions this repo uses; SHA pinning required
 gh api -X PUT repos/RoboVerseOrg/RoboVerse/actions/permissions/workflow -f default_workflow_permissions=read \
-  -F can_approve_pull_request_reviews=false
+  -F can_approve_pull_request_reviews=true
+gh api -X PUT repos/RoboVerseOrg/RoboVerse/actions/permissions -F enabled=true -f allowed_actions=selected \
+  -F sha_pinning_required=true
+gh api -X PUT repos/RoboVerseOrg/RoboVerse/actions/permissions/selected-actions -F github_owned_allowed=true \
+  -F verified_allowed=true -f 'patterns_allowed[]=amannn/action-semantic-pull-request@*' \
+  -f 'patterns_allowed[]=softprops/action-gh-release@*' -f 'patterns_allowed[]=pypa/gh-action-pypi-publish@*' \
+  -f 'patterns_allowed[]=cloudflare/wrangler-action@*'
 ```
+
+Every call above needs a token with the `administration:write` repository permission (a classic token with
+`repo` + `admin:repo_hook` is not enough; the fine-grained one used for day-to-day work gets `403 Resource not
+accessible by personal access token`). The Settings UI does the same with the account's own rights.
 
 Also under Settings → Code security: secret scanning, push protection, Dependabot security updates and
 private vulnerability reporting (SECURITY.md points at it) all on. The workflows reference every action by
