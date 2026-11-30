@@ -104,7 +104,7 @@ def load_all() -> dict[str, list[Submission]]:
             if commit and not commit_known(str(commit)):
                 found = [
                     *found,
-                    f"commit {str(commit)[:12]} is not in this repository; a row must be re-runnable at it",
+                    f"commit {str(commit)[:12]} is not on this branch's history (a since-squashed branch?); a row must be re-runnable at a commit anyone can check out",
                 ]
             if found:
                 if provisional is None:
@@ -121,11 +121,13 @@ def load_all() -> dict[str, list[Submission]]:
 
 
 def commit_known(sha: str, *, repo: Path = REPO) -> bool:
-    """Whether ``sha`` is a commit of this repository (``git cat-file -e``).
+    """Whether ``sha`` is on the history of the current branch (``git merge-base --is-ancestor``).
 
-    True when the question cannot be answered: no git, an exported tree, or a shallow clone (a CI checkout with
-    ``fetch-depth: 1`` has no history to ask; the workflows that run the gate fetch the full history so the check
-    is real there).
+    A submission is re-runnable only at a commit anyone can check out: one on main's history, not one that lived
+    on a since-squashed branch (such a commit may linger as a loose object in one clone and be absent from the
+    next, so object existence alone would give different answers on different machines). True when the question
+    cannot be answered: no git, an exported tree, or a shallow clone (the tests job fetches the full history, so
+    the check is real there).
     """
     try:
         shallow = subprocess.run(
@@ -139,7 +141,10 @@ def commit_known(sha: str, *, repo: Path = REPO) -> bool:
         if shallow.stdout.strip() == "true":
             return True  # no history to judge by
         done = subprocess.run(
-            ["git", "-C", str(repo), "cat-file", "-e", f"{sha}^{{commit}}"], capture_output=True, text=True, check=False
+            ["git", "-C", str(repo), "merge-base", "--is-ancestor", sha, "HEAD"],
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError:
         return True

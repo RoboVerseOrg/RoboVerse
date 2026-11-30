@@ -98,7 +98,7 @@ release stands behind and opens an issue on a red night.
 4. Commit `results/tabletop-mujoco/<name>/`, run `python tools/bench/leaderboard.py`, open a pull request.
 
 The generator refuses a row that cannot be re-run from its file: the suite's protocol on the suite's
-backend with `num_envs=1`, a clean commit that exists in this repository, the recorded command, the suite's
+backend with `num_envs=1`, a clean commit on main's history, the recorded command, the suite's
 instance set with the instance-pool hash its sidecar records, an access tier that is a preset (or carries its
 own name), and the policy's weights (a checkpoint URL and hash, or a served policy's checkpoint or model
 revision) are all required. A submission

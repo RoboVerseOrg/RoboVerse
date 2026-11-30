@@ -44,7 +44,7 @@ def test_a_row_at_a_commit_this_repository_does_not_have_is_refused(gen, tmp_pat
     assert gen.commit_known("0" * 40, repo=tmp_path), "outside a repository there is nothing to check against"
     sub = tmp_path / "results" / SUITE / "2026-12-01-x"
     _result("pick_cube", "replay", (True,), commit="0" * 40).save(sub / "r.json")
-    with pytest.raises(ValueError, match="is not in this repository"):
+    with pytest.raises(ValueError, match="is not on this branch's history"):
         gen.load_all()
 
 
