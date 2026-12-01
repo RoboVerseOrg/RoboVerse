@@ -7,6 +7,9 @@ import gc
 
 import pytest
 
+# ``metasim.sim.mujoco`` imports ``mujoco``; the backend-compat lanes of the other simulators do not install it
+pytest.importorskip("mujoco")
+
 from metasim.sim.mujoco import renderer_teardown
 
 pytestmark = pytest.mark.general
@@ -60,6 +63,7 @@ def test_a_replaced_renderer_is_closed_by_the_handler_helper(monkeypatch):
     from metasim.sim.mujoco.mujoco import MujocoHandler
 
     made = []
+    monkeypatch.setenv("MUJOCO_GL", "egl")  # the fake renderer needs no GL; CI's MUJOCO_GL=disable must not refuse it
     monkeypatch.setattr(mujoco, "Renderer", lambda model, width, height: made.append(_Renderer()) or made[-1])
     monkeypatch.setattr(atexit, "register", lambda fn, *a: None)
     h = MujocoHandler.__new__(MujocoHandler)
