@@ -18,6 +18,22 @@ release.
   runner exists); before, every night queued a job for 24 hours against a runner that was not registered.
 - Dependabot no longer edits `requirements/bench-cpu.lock.txt`: the lock moves only through `tools/release/lock.sh`,
   which re-resolves the whole environment (a pin-by-pin bump cannot be consistent and the lock check rejected it).
+- `lift_peg_upright` ships its demos: the benchmark instance set under `roboverse_pack/suites/instances/` (50 scripted
+  episodes validated on MuJoCo) is the task's `traj_filepath`. The published Hub file starts every episode with the
+  fingers at 1.0, outside the Franka's range, which the gate reported as `invalid` on 2026-11-30.
+- `arx_l5` starts with the gripper closed: the open pose, each finger at its range end, sagged 0.06 under the asset's
+  finger coupling and gains and failed the hold check; closed holds within 0.024.
+- `koch_1` holds its default pose upright (`pitch` 0.0): at -0.785 the arm's lowest geom sat 4 cm below the ground
+  plane and the hold check measured that contact as a 0.22 rad sag.
+- `g1_tracking` uses the 29-DoF G1 the Hub publishes (`robots/g1/`, the files `G1Dof29Cfg` uses); the
+  `unitree_description/` tree it named existed in no data repository. Its default joint positions are written out per
+  joint (the tracking env still reads them as patterns).
+- `aloha_agilex` declares the joint limits of RoboTwin's `arx5_description_isaac.urdf`; `openarm_wuji` and
+  `openarm_bimanual_wuji` declare no asset unless the OpenArm tree is present (`ROBOVERSE_OPENARM_ASSET_ROOT`): their
+  files are published nowhere, so a checkout cannot fetch them, and the robot check now reports both as `n/a` instead
+  of a fetch that can only fail.
+- `results/robots/2026-12-01-mujoco-check/`: the MuJoCo robot sweep after these fixes (the robots page is regenerated
+  from it).
 
 ## [1.0.0] - 2026-11-30
 

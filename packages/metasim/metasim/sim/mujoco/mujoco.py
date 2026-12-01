@@ -416,6 +416,7 @@ class MujocoHandler(BaseSimHandler):
         self._add_ground(mjcf_model)
         self._add_objects_to_model(mjcf_model)
         self._add_robots_to_model(mjcf_model)
+        self._drop_default_ground_under_an_asset_floor(mjcf_model)
         self._add_cameras_to_model(mjcf_model)
         self._add_lights_to_model(mjcf_model)
         self._drop_attached_size_hints(mjcf_model)
@@ -423,6 +424,24 @@ class MujocoHandler(BaseSimHandler):
         if self.scenario.sim_params.dt is not None:
             mjcf_model.option.timestep = self.scenario.sim_params.dt
         return mjcf_model
+
+    def _drop_default_ground_under_an_asset_floor(self, mjcf_model: mjcf.RootElement) -> None:
+        """Remove the default ground when an attached robot or object brings a floor plane of its own.
+
+        Two infinite planes in one model (mjlab's ``cartpole.xml`` ships a floor) make MuJoCo's broadphase
+        abort at the first ``mj_forward`` with ``add_pair: broadphase buffer full``; ``add_default_ground=False``
+        is the scenario-level opt-out, this is the asset-level one.
+        """
+        ground = getattr(self, "_default_ground", None)
+        if ground is None:
+            return
+        others = [g for g in mjcf_model.find_all("geom") if g is not ground and getattr(g, "type", None) == "plane"]
+        if not others:
+            return
+        names = ", ".join(g.full_identifier for g in others)
+        log.info(f"MuJoCo: the default ground is not added; the attached asset ships a floor plane ({names})")
+        ground.remove()
+        self._default_ground = None
 
     def _drop_attached_size_hints(self, mjcf_model: mjcf.RootElement) -> None:
         """Drop attached assets' legacy ``<size njmax/nconmax>`` once the root sizes the arena with ``memory``.
@@ -541,6 +560,7 @@ class MujocoHandler(BaseSimHandler):
             conaffinity="15",
             material="matplane",
         )
+        self._default_ground = ground
 
         # Expose a simple quad mesh centered at origin, similar to IsaacGym handler.
         step = float(self.scenario.env_spacing)

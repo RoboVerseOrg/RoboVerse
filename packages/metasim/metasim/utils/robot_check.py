@@ -172,14 +172,16 @@ def check_assets(cfg, sim: str) -> CheckRow:
     missing = [p for _, p in declared if not os.path.exists(p)]
     if missing:
         try:
-            from metasim.utils.hf_util import LOCAL_DIR, _download_tree, check_and_download_single
+            from metasim.utils.hf_util import LOCAL_DIR, _download_tree, check_and_download_recursive
 
             for p in list(missing):
-                # the whole asset folder, not just the descriptor: an MJCF/URDF names meshes next to it
+                # the whole asset folder, not just the descriptor: an MJCF/URDF names meshes next to it ...
                 rel_dir = os.path.relpath(os.path.realpath(os.path.dirname(p)), os.path.realpath(LOCAL_DIR))
                 if not rel_dir.startswith(".."):
                     _download_tree(rel_dir.replace(os.sep, "/"))
-                check_and_download_single(p)
+                # ... and sometimes elsewhere (``h1_simple_hand`` reads ``../../h1/mjcf/assets``): follow the
+                # references the file makes, so the static checks below load the same model the backend will
+                check_and_download_recursive([p])
                 if os.path.exists(p):
                     missing.remove(p)
         except Exception as err:  # the Hub said no: report the path, not the traceback

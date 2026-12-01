@@ -40,8 +40,8 @@ result files per simulator; how to add a robot and pass them is in [Add a robot]
 | `mjlab_g1_cfg` | `MjlabG1Cfg` | `g1` | 29 | MuJoCo, Isaac Sim, URDF, MJX |
 | `mjlab_go1_cfg` | `MjlabGo1Cfg` | `go1` | 12 | MuJoCo, MJX |
 | `mjlab_yam_cfg` | `MjlabYamCfg` | `yam` | 8 | MuJoCo, MJX |
-| `openarm_wuji_cfg` | `OpenarmBimanualWujiCfg` | `openarm_bimanual_wuji` | 54 | MuJoCo, Isaac Sim, URDF, MJX |
-| `openarm_wuji_cfg` | `OpenarmWujiCfg` | `openarm_wuji` | 54 | MuJoCo, Isaac Sim, URDF, MJX |
+| `openarm_wuji_cfg` | `OpenarmBimanualWujiCfg` | `openarm_bimanual_wuji` | 54 |  |
+| `openarm_wuji_cfg` | `OpenarmWujiCfg` | `openarm_wuji` | 54 |  |
 | `sawyer_cfg` | `SawyerCfg` | `sawyer` | 10 | Isaac Sim, URDF |
 | `sawyer_mujoco_cfg` | `SawyerMujocoCfg` | `sawyer` | 9 | MuJoCo, Isaac Sim, MJX |
 | `shadow_hand_cfg` | `ShadowHandCfg` | `shadow_hand` | 24 | MuJoCo, MJX |
@@ -123,15 +123,15 @@ Named failures (the first per robot and check):
 - `shadow_hand` / limits: `MJCF did not load: ValueError: XML Error: Schema violation: unrecognized attribute: 'apirate' Element 'option', line 4 `
 - `shadow_hand` / actuators: `MJCF did not load: ValueError: XML Error: Schema violation: unrecognized attribute: 'apirate' Element 'option', line 4 `
 
-### Self-check on mujoco (2026-11-28)
+### Self-check on mujoco (2026-12-01)
 
-`python -m metasim robot check --all --sim mujoco`: 37 robots, 19 pass, 8 fail, 10 n/a (no asset declared for this backend, nothing else wrong). Source: `results/robots/2026-11-28-mujoco-check/robots.json`.
+`python -m metasim robot check --all --sim mujoco`: 37 robots, 23 pass, 1 fail, 13 n/a (no asset declared for this backend, nothing else wrong). Source: `results/robots/2026-12-01-mujoco-check/robots.json`.
 
 | robot | config | assets | kinematics | limits | actuators | hold | verdict |
 |---|---|---|---|---|---|---|---|
-| `aloha_agilex` | FAIL | n/a | ok | ok | ok | n/a | FAIL |
-| `arx_l5` | ok | ok | ok | ok | ok | FAIL | FAIL |
-| `cartpole` | ok | ok | ok | ok | ok | FAIL | FAIL |
+| `aloha_agilex` | ok | n/a | ok | ok | ok | n/a | n/a |
+| `arx_l5` | ok | ok | ok | ok | ok | ok | pass |
+| `cartpole` | ok | ok | ok | ok | ok | ok | pass |
 | `fetch` | ok | n/a | ok | ok | ok | n/a | n/a |
 | `franka` | ok | ok | ok | ok | ok | ok | pass |
 | `franka_with_gripper_extension` | ok | n/a | ok | ok | ok | n/a | n/a |
@@ -141,7 +141,7 @@ Named failures (the first per robot and check):
 | `g1_dof27` | ok | n/a | ok | ok | ok | n/a | n/a |
 | `g1_dof29` | ok | ok | ok | ok | ok | ok | pass |
 | `g1_dof29_dex3` | ok | n/a | ok | ok | ok | n/a | n/a |
-| `g1_tracking` | FAIL | FAIL | ok | FAIL | FAIL | FAIL | FAIL |
+| `g1_tracking` | ok | ok | ok | ok | ok | ok | pass |
 | `gen3` | ok | ok | ok | ok | ok | ok | pass |
 | `go1` | ok | ok | ok | ok | ok | ok | pass |
 | `google_robot_static` | ok | n/a | ok | ok | ok | n/a | n/a |
@@ -151,10 +151,10 @@ Named failures (the first per robot and check):
 | `h1_wrist` | ok | ok | ok | ok | ok | ok | pass |
 | `iiwa14` | ok | ok | ok | ok | ok | ok | pass |
 | `kinova_gen3_robotiq_2f85` | ok | n/a | ok | ok | ok | n/a | n/a |
-| `koch_1` | ok | ok | ok | ok | ok | FAIL | FAIL |
+| `koch_1` | ok | ok | ok | ok | ok | ok | pass |
 | `lite6` | ok | ok | ok | ok | ok | ok | pass |
-| `openarm_bimanual_wuji` | ok | FAIL | ok | FAIL | FAIL | FAIL | FAIL |
-| `openarm_wuji` | ok | FAIL | ok | FAIL | FAIL | FAIL | FAIL |
+| `openarm_bimanual_wuji` | ok | n/a | ok | ok | ok | n/a | n/a |
+| `openarm_wuji` | ok | n/a | ok | ok | ok | n/a | n/a |
 | `sawyer` | ok | n/a | ok | ok | ok | n/a | n/a |
 | `shadow_hand` | ok | ok | ok | FAIL | FAIL | FAIL | FAIL |
 | `sharpa_wave_left` | ok | ok | ok | ok | ok | ok | pass |
@@ -169,23 +169,6 @@ Named failures (the first per robot and check):
 
 Named failures (the first per robot and check):
 
-- `aloha_agilex` / config: `no joint_limits for ['fl_joint1', 'fl_joint2', 'fl_joint3', 'fl_joint4', 'fl_joint5', 'fl_joint6', 'fl_joint7', 'fl_joint8', 'fr_joint1', 'fr_joint2', 'fr_joint3', 'fr_joint4', 'fr_joint5', 'fr_joint6', 'fr_joint7', 'fr_`
-- `arx_l5` / hold: `after 200 steps at the default pose: max joint deviation 0.0616 rad (joint7), base moved 0.0000 m`
-- `cartpole` / hold: `could not build the robot on mujoco: FatalError: add_pair: broadphase buffer full`
-- `g1_tracking` / config: `no default position for ['left_ankle_pitch_joint', 'left_ankle_roll_joint', 'left_elbow_joint', 'left_hip_pitch_joint', 'left_hip_roll_joint', 'left_hip_yaw_joint', 'left_knee_joint', 'left_shoulder_yaw_joint', 'left_wri`
-- `g1_tracking` / assets: `['roboverse_data/unitree_description/mjcf/g1.xml'] not local and not fetched from the Hub (Exception)`
-- `g1_tracking` / limits: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/unitree_description/mjcf/g1.xml'`
-- `g1_tracking` / actuators: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/unitree_description/mjcf/g1.xml'`
-- `g1_tracking` / hold: `could not build the robot on mujoco: Exception: File roboverse_data/unitree_description/mjcf/g1.xml neither exists in the local directory nor exists in the HuggingFace data sources ('RoboVerseOrg/roboverse_da`
-- `koch_1` / hold: `after 200 steps at the default pose: max joint deviation 0.2189 rad (pitch), base moved 0.0000 m`
-- `openarm_bimanual_wuji` / assets: `['roboverse_data/robots/openarm_wuji/openarm_wuji.xml'] not local and not fetched from the Hub (Exception)`
-- `openarm_bimanual_wuji` / limits: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/robots/openarm_wuji/openarm_wuji.xml'`
-- `openarm_bimanual_wuji` / actuators: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/robots/openarm_wuji/openarm_wuji.xml'`
-- `openarm_bimanual_wuji` / hold: `could not build the robot on mujoco: Exception: File roboverse_data/robots/openarm_wuji/openarm_wuji.xml neither exists in the local directory nor exists in the HuggingFace data sources ('RoboVerseOrg/robover`
-- `openarm_wuji` / assets: `['roboverse_data/robots/openarm_wuji/openarm_wuji.xml'] not local and not fetched from the Hub (Exception)`
-- `openarm_wuji` / limits: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/robots/openarm_wuji/openarm_wuji.xml'`
-- `openarm_wuji` / actuators: `MJCF did not load: ValueError: ParseXML: Error opening file 'roboverse_data/robots/openarm_wuji/openarm_wuji.xml'`
-- `openarm_wuji` / hold: `could not build the robot on mujoco: Exception: File roboverse_data/robots/openarm_wuji/openarm_wuji.xml neither exists in the local directory nor exists in the HuggingFace data sources ('RoboVerseOrg/robover`
 - `shadow_hand` / limits: `MJCF did not load: ValueError: XML Error: Schema violation: unrecognized attribute: 'apirate' Element 'option', line 4 `
 - `shadow_hand` / actuators: `MJCF did not load: ValueError: XML Error: Schema violation: unrecognized attribute: 'apirate' Element 'option', line 4 `
 - `shadow_hand` / hold: `could not build the robot on mujoco: AttributeError: Line 4: error while parsing element <option>: 'apirate' is not a valid attribute for <option>`

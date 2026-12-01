@@ -134,6 +134,12 @@ def test_openarm_wuji_cfg_defaults_use_renamed_asset_directory() -> None:
 
     cfg = OpenarmBimanualWujiCfg()
 
+    if not OPENARM_ROOT.is_dir():
+        # the files are published nowhere: without the tree the config declares no asset (robot check: n/a)
+        from dataclasses import MISSING
+
+        assert all(isinstance(getattr(cfg, attr), type(MISSING)) for attr in EXPECTED_CFG_PATHS)  # configclass copies
+        return
     for attr, expected_path in EXPECTED_CFG_PATHS.items():
         assert (REPO_ROOT / getattr(cfg, attr)).resolve() == expected_path.resolve()
 

@@ -49,7 +49,7 @@ class KochCfg(RobotCfg):
 
     default_joint_positions: dict[str, float] = {
         "base_rotation": 0.0,
-        "pitch": -0.785398,
+        "pitch": 0.0,  # upright; at -0.785 the arm's lowest geom sat 4 cm below the ground plane and the hold check measured that contact as a 0.22 rad sag (robot check, 2026-12-01)
         "elbow": 0.0,
         "wrist_pitch": -1.570796,  # the nearest right angle inside the MJCF range (-2.356 was unreachable)
         "wrist_roll": 0.0,

@@ -34,7 +34,11 @@ class LiftPegUprightTask(ManiskillBaseTask):
         robots=["franka"],
     )
 
-    traj_filepath = "roboverse_data/trajs/maniskill/lift_peg_upright/v2/franka_v2.pkl.gz"
+    # The published Hub demos (``roboverse_data/trajs/maniskill/lift_peg_upright/v2``) start with the fingers at 1.0,
+    # outside the Franka's [0, 0.04] range, so no simulator can replay them (``bench health``: invalid). The task
+    # therefore ships its demos: the benchmark instance set, 50 scripted episodes validated on MuJoCo, with its
+    # provenance in the sidecar next to it.
+    traj_filepath = "roboverse_pack/suites/instances/tabletop-mujoco/lift_peg_upright/franka_v2.json.gz"
 
     max_episode_steps = 800
 

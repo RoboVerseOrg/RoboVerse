@@ -57,8 +57,10 @@ class ArxL5Cfg(RobotCfg):
         "joint4": -1.570796,  # inside the MJCF range (-1.7, 1.7)
         "joint5": 0.0,
         "joint6": 1.570796,
-        "joint7": 0.044,
-        "joint8": -0.044,
+        # fingers closed: open (0.044 / -0.044, each finger at its range end) sagged 0.06 under the asset's
+        # finger coupling and gains; closed holds within 0.024 (robot check, 2026-12-01)
+        "joint7": 0.0,
+        "joint8": 0.0,
     }
 
     control_type: dict[str, Literal["position", "effort"]] = {

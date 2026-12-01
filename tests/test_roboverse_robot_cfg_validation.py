@@ -78,18 +78,7 @@ _CFG_PARAMS = [pytest.param(cls, id=cls.__name__) for cls in _all_concrete_robot
 # clamp / silent ignore that used to happen no longer happens), so the
 # fix has to be deliberate per-robot. xfail keeps the suite green while
 # preserving backward compat.
-_KNOWN_DEFAULT_POS_ORPHAN_GAPS: dict[str, str] = {
-    "AlohaAgilexCfg": (
-        "16 fl_/fr_joint{1..8} keys in default_joint_positions but only "
-        "single-arm names in joint_limits — bimanual override gap."
-    ),
-    "G1TrackingCfg": (
-        "Regex keys like '.*_ankle_pitch_joint' used in default_joint_positions "
-        "are broadcast intent, not literal joint names; joint_limits has the "
-        "concrete left_/right_ names. Either expand the regex at cfg time or "
-        "drop the regex from defaults."
-    ),
-}
+_KNOWN_DEFAULT_POS_ORPHAN_GAPS: dict[str, str] = {}
 
 _KNOWN_DEFAULT_POS_OUT_OF_RANGE_GAPS: dict[str, str] = {
     # ArxL5, SoArm100 and Koch left this list on 2026-11-28: their limits now match their MJCFs and the
