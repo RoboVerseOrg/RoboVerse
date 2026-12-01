@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass
+from dataclasses import MISSING, dataclass
 from pathlib import Path
 
 from metasim.scenario.robot import BaseActuatorCfg, RobotCfg
@@ -12,6 +12,17 @@ OPENARM_ASSET_ROOT = Path(os.environ.get("ROBOVERSE_OPENARM_ASSET_ROOT", "robove
 OPENARM_URDF_PATH = OPENARM_ASSET_ROOT / "openarm_wuji.urdf"
 OPENARM_MJCF_PATH = OPENARM_ASSET_ROOT / "openarm_wuji.xml"
 OPENARM_USD_PATH = OPENARM_ASSET_ROOT / "openarm_wuji.usd"
+
+
+def _declared(path: Path) -> str:
+    """The asset path when the OpenArm tree is present, else ``MISSING``.
+
+    The OpenArm + Wuji model is published in no data repository, so a checkout cannot fetch it: without the tree
+    (``ROBOVERSE_OPENARM_ASSET_ROOT``) the config declares no asset, which every backend reports as "no asset for
+    this robot" and the robot check as ``n/a``, instead of a fetch that can only fail (robot check, 2026-12-01).
+    """
+    return path.as_posix() if OPENARM_ASSET_ROOT.is_dir() else MISSING
+
 
 OPENARM_JOINT_NAMES: tuple[str, ...] = tuple(
     [f"openarm_left_joint{i}" for i in range(1, 8)]
@@ -113,9 +124,9 @@ class OpenarmBimanualWujiCfg(RobotCfg):
     name: str = "openarm_bimanual_wuji"
     num_joints: int = 54
     fix_base_link: bool = True
-    urdf_path: str = OPENARM_URDF_PATH.as_posix()
-    mjcf_path: str = OPENARM_MJCF_PATH.as_posix()
-    usd_path: str = OPENARM_USD_PATH.as_posix()
+    urdf_path: str = _declared(OPENARM_URDF_PATH)
+    mjcf_path: str = _declared(OPENARM_MJCF_PATH)
+    usd_path: str = _declared(OPENARM_USD_PATH)
     enabled_gravity: bool = False
     enabled_self_collisions: bool = True
     default_position: tuple[float, float, float] = (0.0, -1.1, -0.18)

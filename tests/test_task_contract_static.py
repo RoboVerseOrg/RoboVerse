@@ -118,6 +118,13 @@ def test_traj_filepath_literals_point_into_roboverse_data():
                 and isinstance(stmt.value, ast.Constant)
                 and isinstance(stmt.value.value, str)
             ):
-                if not re.match(r"roboverse_data/", stmt.value.value):
-                    bad.append(f"{m}:{c} -> {stmt.value.value!r}")
-    assert not bad, "traj_filepath must be a roboverse_data/... path:\n  " + "\n  ".join(bad)
+                value = stmt.value.value
+                # a demo file is fetched from the Hub (roboverse_data/...) or ships inside the package: a
+                # roboverse_pack/ path must exist in the repository (the benchmark instance sets do)
+                shipped = value.startswith("roboverse_pack/") and (TASKS.parents[1] / value).is_file()
+                if not re.match(r"roboverse_data/", value) and not shipped:
+                    bad.append(f"{m}:{c} -> {value!r}")
+    assert not bad, (
+        "traj_filepath must be a roboverse_data/... path or a file that ships under roboverse_pack/:\n  "
+        + "\n  ".join(bad)
+    )

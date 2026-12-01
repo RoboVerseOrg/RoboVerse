@@ -76,10 +76,12 @@ class AlohaAgilexCfg(RobotCfg):
         n: _grip_actuator() for n in (_ARM_NAMES[6], _ARM_NAMES[7], _ARM_NAMES[14], _ARM_NAMES[15])
     }
 
-    # The arx5 URDF reports per-joint limits via <limit lower=… upper=…>; we
-    # mirror the ones the planner uses (see config.yml + curobo cfg). Empty
-    # dict means "trust the URDF" which works for our parity tests.
-    joint_limits: dict[str, tuple[float, float]] = {}
+    # The ranges RoboTwin's ``arx5_description_isaac.urdf`` declares (``<limit lower upper>``, RoboTwin 2.0
+    # ``embodiments.zip``): the arm joints are effectively unlimited at +-10 rad, each gripper finger travels
+    # 0 to 0.04765 m. Written out so the config can be judged (robot check) when the URDF is not present.
+    joint_limits: dict[str, tuple[float, float]] = {n: (-10.0, 10.0) for n in _ARM_NAMES[:6] + _ARM_NAMES[8:14]} | {
+        n: (0.0, 0.04765) for n in (_ARM_NAMES[6], _ARM_NAMES[7], _ARM_NAMES[14], _ARM_NAMES[15])
+    }
 
     default_joint_positions: dict[str, float] = {n: 0.0 for n in _ARM_NAMES}
 

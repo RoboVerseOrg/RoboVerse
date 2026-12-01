@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `test_renderer_teardown_general` skips when `mujoco` is not installed (the PyBullet and SuperDex backend-compat
   lanes); the MuJoCo lights test accepts the string dm_control >= 1.0.52 returns for the headlight flag.
+- The MuJoCo handler drops its default ground when an attached robot or object ships a floor plane of its own (mjlab's
+  `cartpole.xml`): two infinite planes made MuJoCo's broadphase abort at the first forward pass with `add_pair:
+  broadphase buffer full`. `add_default_ground=False` stays the scenario-level opt-out.
+- `robot check` fetches what a missing MJCF or URDF references (meshes, textures, includes), not only the file and its
+  folder: `h1_simple_hand` reads its hand meshes from `../../h1/mjcf/assets`, and the static checks failed on a fresh
+  machine while the hold check, which fetches through the handler, passed.
 
 ## [1.0.0] - 2026-11-30
 

@@ -65,6 +65,21 @@ def test_assets_check_sees_local_files_and_names_the_missing_backend(tmp_path):
     assert not row.ok and "usd_path" in row.detail, "no USD declared is a failed Isaac check, not a quiet skip"
 
 
+def test_assets_check_fetches_what_the_descriptor_references(tmp_path, monkeypatch):
+    """A missing MJCF is fetched with its folder and then with every file it references (meshes can live in another
+    robot's folder, as ``h1_simple_hand`` reads ``../../h1/mjcf/assets``), so the static checks load the full model."""
+    from metasim.utils import hf_util
+
+    calls: list[tuple[str, object]] = []
+    monkeypatch.setattr(hf_util, "_download_tree", lambda rel: calls.append(("tree", rel)) or False)
+    monkeypatch.setattr(hf_util, "check_and_download_recursive", lambda paths: calls.append(("recursive", list(paths))))
+    missing = str(tmp_path / "robots" / "toy" / "mjcf" / "toy.xml")
+    monkeypatch.setattr(hf_util, "LOCAL_DIR", str(tmp_path))
+    row = check_assets(_cfg(tmp_path, mjcf_path=missing), "mujoco")
+    assert not row.ok and "missing files" in row.detail
+    assert calls == [("tree", "robots/toy/mjcf"), ("recursive", [missing])]
+
+
 def test_kinematics_check_loads_the_mjcf_and_finds_the_tool(tmp_path):
     row = check_kinematics(_cfg(tmp_path))
     assert row.ok and "ee body 'hand' found" in row.detail and "2 arm joints, 1 gripper joints" in row.detail

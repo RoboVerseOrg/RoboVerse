@@ -238,6 +238,55 @@ def test_renderer_is_created_by_the_first_camera_render_and_refuses_disabled_gl(
         handler.close()
 
 
+def test_default_ground_yields_to_a_floor_the_robot_asset_ships(tmp_path):
+    """mjlab's cartpole ships its own floor plane; with the default ground added as well, two infinite planes made
+    MuJoCo's broadphase abort at the first forward pass (``add_pair: broadphase buffer full``). The asset's floor wins."""
+    from metasim.scenario.robot import RobotCfg
+    from metasim.scenario.scenario import ScenarioCfg
+    from metasim.scenario.simulator_params import SimParamCfg
+    from metasim.sim.mujoco import MujocoHandler
+
+    robot_xml = _write_xml(
+        tmp_path,
+        "cart_with_floor.xml",
+        """
+        <mujoco model="cart_with_floor">
+          <worldbody>
+            <geom name="floor" type="plane" size="4 4 0.2" pos="0 0 -0.05"/>
+            <body name="cart" pos="0 0 1">
+              <joint name="slider" type="slide" axis="1 0 0" range="-1.8 1.8"/>
+              <geom name="cart" type="box" size="0.2 0.15 0.1" mass="1"/>
+            </body>
+          </worldbody>
+          <actuator>
+            <motor name="slide" joint="slider" gear="10"/>
+          </actuator>
+        </mujoco>
+        """,
+    )
+    robot = RobotCfg(
+        name="cart_with_floor", num_joints=1, fix_base_link=True, mjcf_path=str(robot_xml), control_type={}
+    )
+    scenario = ScenarioCfg(
+        robots=[robot], sim_params=SimParamCfg(dt=0.01), simulator="mujoco", num_envs=1, headless=True
+    )
+    handler = MujocoHandler(scenario)
+    handler.launch()  # raised mujoco.FatalError before the fix
+    try:
+        import mujoco
+
+        model = handler.physics.model.ptr
+        planes = [
+            mujoco.mj_id2name(model, mujoco.mjtObj.mjOBJ_GEOM, i) or ""
+            for i in range(model.ngeom)
+            if model.geom_type[i] == int(mujoco.mjtGeom.mjGEOM_PLANE)
+        ]
+        assert planes == ["cart_with_floor/floor"], planes
+        handler.simulate()
+    finally:
+        handler.close()
+
+
 # ---------------------------------------------------------------------------
 # Fix 3: inner freejoint promotion
 # ---------------------------------------------------------------------------

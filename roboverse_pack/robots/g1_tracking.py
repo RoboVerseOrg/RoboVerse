@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 from dataclasses import MISSING
 from typing import Any
 
@@ -44,10 +43,11 @@ class G1TrackingCfg(RobotCfg):
     name: str = "g1_tracking"
     num_joints: int = 29
 
-    # NOTE this path should be absolute because the converted USD file may contain references to other files (e.g., @configuration/g1_sensor.usd@) which will be incorrectly resolved if the USD path is relative
-    usd_path: str = os.path.abspath(f"{ASSET_DIR}/unitree_description/usd/g1/g1.usd")
-    xml_path: str = f"{ASSET_DIR}/unitree_description/mjcf/g1.xml"
-    urdf_path: str = f"{ASSET_DIR}/unitree_description/urdf/g1/main.urdf"
+    # The 29-DoF G1 the Hub publishes (the same files as ``G1Dof29Cfg``); the ``unitree_description/`` tree the
+    # config first named exists in no data repository, so nothing could fetch it (robot check, 2026-12-01).
+    usd_path: str = f"{ASSET_DIR}/robots/g1/usd/g1_29dof_rev_1_0.usd"
+    xml_path: str = f"{ASSET_DIR}/robots/g1/mjcf/g1_29dof_rev_1_0.xml"
+    urdf_path: str = f"{ASSET_DIR}/robots/g1/urdf/g1_29dof_rev_1_0.urdf"
     mjcf_path = xml_path
     enabled_gravity: bool = True
     enabled_self_collisions: bool = True
@@ -61,15 +61,38 @@ class G1TrackingCfg(RobotCfg):
     # NOTE initial state is defined in `BaseEnvCfg.InitialStates`
 
     default_pos = (0.0, 0.0, 0.76)
+    # One entry per joint of the 29-DoF model (the tracking env also accepts these as patterns); the crouched
+    # stance of the original regex table: hips -0.312, knees 0.669, ankles -0.363, elbows 0.6, shoulders 0.2.
     default_joint_positions = {
-        ".*_hip_pitch_joint": -0.312,
-        ".*_knee_joint": 0.669,
-        ".*_ankle_pitch_joint": -0.363,
-        ".*_elbow_joint": 0.6,
-        "left_shoulder_roll_joint": 0.2,
+        "left_hip_pitch_joint": -0.312,
+        "left_hip_roll_joint": 0.0,
+        "left_hip_yaw_joint": 0.0,
+        "left_knee_joint": 0.669,
+        "left_ankle_pitch_joint": -0.363,
+        "left_ankle_roll_joint": 0.0,
+        "right_hip_pitch_joint": -0.312,
+        "right_hip_roll_joint": 0.0,
+        "right_hip_yaw_joint": 0.0,
+        "right_knee_joint": 0.669,
+        "right_ankle_pitch_joint": -0.363,
+        "right_ankle_roll_joint": 0.0,
+        "waist_yaw_joint": 0.0,
+        "waist_roll_joint": 0.0,
+        "waist_pitch_joint": 0.0,
         "left_shoulder_pitch_joint": 0.2,
-        "right_shoulder_roll_joint": -0.2,
+        "left_shoulder_roll_joint": 0.2,
+        "left_shoulder_yaw_joint": 0.0,
+        "left_elbow_joint": 0.6,
+        "left_wrist_roll_joint": 0.0,
+        "left_wrist_pitch_joint": 0.0,
+        "left_wrist_yaw_joint": 0.0,
         "right_shoulder_pitch_joint": 0.2,
+        "right_shoulder_roll_joint": -0.2,
+        "right_shoulder_yaw_joint": 0.0,
+        "right_elbow_joint": 0.6,
+        "right_wrist_roll_joint": 0.0,
+        "right_wrist_pitch_joint": 0.0,
+        "right_wrist_yaw_joint": 0.0,
     }
     default_joint_velocities = {".*": 0.0}
     default_rot = (1.0, 0.0, 0.0, 0.0)
