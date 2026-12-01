@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The MuJoCo handler creates its offscreen renderer at the first camera render, at that camera's size, instead of a
+  640x480 one at launch. A handler without cameras opens no OpenGL context, so physics-only runs work where MuJoCo's
+  OpenGL is switched off (`MUJOCO_GL=disable`, the hosted CI runners); a camera render in that state raises a
+  `RuntimeError` that names the variable instead of MuJoCo's `AttributeError` from inside its GL module.
+  `metasim.sim.gl.gl_disabled()` is the one place that knows MuJoCo's spelling of "off".
+- The `isaacgym` extra no longer caps `fsspec`: the ceiling guarded a Python 3.8 bug and this package requires
+  Python >= 3.10.
+
+### Fixed
+
+- `test_renderer_teardown_general` skips when `mujoco` is not installed (the PyBullet and SuperDex backend-compat
+  lanes); the MuJoCo lights test accepts the string dm_control >= 1.0.52 returns for the headlight flag.
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

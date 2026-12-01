@@ -388,6 +388,15 @@ def test_headless_gl_decision_is_one_pure_rule():
     )
 
 
+def test_gl_disabled_reads_mujocos_spelling():
+    """``gl_disabled`` is MuJoCo's own list of "OpenGL off" values; a backend name or nothing set is not disabled."""
+    from metasim.sim.gl import gl_disabled
+
+    assert all(gl_disabled({"MUJOCO_GL": v}) for v in ("disable", "disabled", "off", "false", "0", " DISABLE "))
+    assert not any(gl_disabled({"MUJOCO_GL": v}) for v in ("egl", "osmesa", "glfw", ""))
+    assert not gl_disabled({})
+
+
 def test_mujoco_backend_import_applies_the_headless_rule_once():
     """One subprocess: after importing the backend package, MUJOCO_GL is what the rule says for that process."""
     import os

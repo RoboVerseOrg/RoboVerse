@@ -197,6 +197,47 @@ def test_robot_without_root_inertial_loads_cleanly(tmp_path):
     handler.close()
 
 
+def test_renderer_is_created_by_the_first_camera_render_and_refuses_disabled_gl(tmp_path, monkeypatch):
+    """A handler without cameras opens no GL context at launch; a render with MuJoCo's OpenGL switched off says why."""
+    from metasim.scenario.scenario import ScenarioCfg
+    from metasim.scenario.scene import SceneCfg
+    from metasim.scenario.simulator_params import SimParamCfg
+    from metasim.sim.mujoco import MujocoHandler
+
+    scene_xml = _write_xml(
+        tmp_path,
+        "scene.xml",
+        """
+        <mujoco model="box_scene">
+          <worldbody>
+            <body name="box" pos="0 0 1">
+              <joint name="slider" type="slide" axis="1 0 0"/>
+              <geom name="box" type="box" size="0.1 0.1 0.1" mass="1"/>
+            </body>
+          </worldbody>
+        </mujoco>
+        """,
+    )
+    scenario = ScenarioCfg(
+        scene=SceneCfg(mjcf_path=str(scene_xml)),
+        robots=[],
+        sim_params=SimParamCfg(dt=0.01),
+        simulator="mujoco",
+        num_envs=1,
+        headless=True,
+    )
+    handler = MujocoHandler(scenario)
+    handler.launch()
+    try:
+        assert handler.renderer is None, "no camera was rendered, so no offscreen renderer (and no GL context) exists"
+        monkeypatch.setenv("MUJOCO_GL", "disable")
+        with pytest.raises(RuntimeError, match="MUJOCO_GL='disable'"):
+            handler._new_renderer(64, 64)
+        assert handler.renderer is None
+    finally:
+        handler.close()
+
+
 # ---------------------------------------------------------------------------
 # Fix 3: inner freejoint promotion
 # ---------------------------------------------------------------------------

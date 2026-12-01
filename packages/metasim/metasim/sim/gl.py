@@ -21,6 +21,16 @@ HEADLESS_LIBRARIES: tuple[tuple[str, str], ...] = (("libEGL.so.1", "egl"), ("lib
 """Shared libraries MuJoCo's offscreen backends need, in order of preference, and the ``MUJOCO_GL`` value each selects."""
 
 
+GL_DISABLED_VALUES: frozenset[str] = frozenset({"disable", "disabled", "off", "false", "0"})
+"""The ``MUJOCO_GL`` values MuJoCo reads as "no OpenGL at all" (its ``gl_context`` then defines no context class)."""
+
+
+def gl_disabled(environ: Mapping[str, str] | None = None) -> bool:
+    """Whether ``MUJOCO_GL`` switches MuJoCo's OpenGL off: physics runs, an offscreen render cannot."""
+    env: Mapping[str, Any] = os.environ if environ is None else environ
+    return str(env.get("MUJOCO_GL", "")).lower().strip() in GL_DISABLED_VALUES
+
+
 def loadable(library: str) -> bool:
     """Whether ``ctypes`` can load ``library`` (what PyOpenGL will do), without spawning ``ldconfig`` or a compiler."""
     try:

@@ -10,6 +10,7 @@ from loguru import logger as log
 
 from metasim.scenario.objects import ArticulationObjCfg, PrimitiveCubeCfg, PrimitiveCylinderCfg, PrimitiveSphereCfg
 from metasim.scenario.robot import RobotCfg
+from metasim.sim.gl import gl_disabled
 from metasim.sim.mujoco.primitives import primitive_xml
 from metasim.sim.mujoco.renderer_teardown import attach_renderer_teardown, close_renderer
 from metasim.utils.log import warn_once
@@ -195,10 +196,8 @@ class MujocoHandler(BaseSimHandler):
                 normalized_height_mat = (height_mat - z_min) / z_span
                 self.physics.model.hfield_data[:] = normalized_height_mat.flatten(order="C")
 
-        # Create a default-sized renderer unless this handler is acting as a
-        # physics-only backend for split-render mode.
-        if not self._split_render_physics_only:
-            self._new_renderer(640, 480)
+        # The offscreen renderer is created by the first camera render, at that camera's size (``_new_renderer``):
+        # a physics-only handler never opens a GL context, and runs where MuJoCo's OpenGL is switched off.
 
         self.body_names = [self.physics.model.body(i).name for i in range(self.physics.model.nbody)]
         self.robot_body_names = []
@@ -1291,6 +1290,12 @@ class MujocoHandler(BaseSimHandler):
         Every ``mujoco.Renderer`` this handler creates goes through here, so ``close()``, garbage
         collection and interpreter exit always release the renderer that is actually live.
         """
+        if gl_disabled():
+            # MuJoCo's ``Renderer`` dies inside its GL module here, with an AttributeError that names no cause
+            raise RuntimeError(
+                f"MuJoCo cannot render cameras with MUJOCO_GL={os.environ.get('MUJOCO_GL')!r}: OpenGL is switched "
+                "off. Unset MUJOCO_GL (metasim.sim.gl picks EGL or OSMesa headless) or set it to egl / osmesa."
+            )
         if self.renderer is not None and self._renderer_finalizer is not None:
             self._renderer_finalizer()
         self.renderer = mujoco.Renderer(self._mj_model, width=width, height=height)

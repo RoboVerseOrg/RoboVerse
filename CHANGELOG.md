@@ -12,6 +12,13 @@ release.
 
 ## [Unreleased]
 
+### Changed
+
+- The nightly gate's Isaac Sim lane runs only when the `GPU_RUNNER` repository variable is `"true"` (the self-hosted
+  runner exists); before, every night queued a job for 24 hours against a runner that was not registered.
+- Dependabot no longer edits `requirements/bench-cpu.lock.txt`: the lock moves only through `tools/release/lock.sh`,
+  which re-resolves the whole environment (a pin-by-pin bump cannot be consistent and the lock check rejected it).
+
 ## [1.0.0] - 2026-11-30
 
 ### Added

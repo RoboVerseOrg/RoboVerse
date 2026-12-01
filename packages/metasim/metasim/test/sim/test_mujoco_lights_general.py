@@ -119,7 +119,7 @@ def test_declared_rig_deactivates_embedded_lights_but_keeps_scene_lights():
     by_name = {light.full_identifier: light for light in model.find_all("light")}
     assert by_name["bot/top"].active == "false"
     assert by_name["room"].active is None and sun.active is None
-    assert model.visual.headlight.active == 1
+    assert str(model.visual.headlight.active) == "1"  # dm_control 1.0.52 returns the serialised string
     compiled = _compiled(model)
     assert compiled.nlight == 3 and sum(int(a) for a in compiled.light_active) == 2
 

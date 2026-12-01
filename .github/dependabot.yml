@@ -41,16 +41,9 @@ updates:
       python-deps:
         patterns: ["*"]
     labels: ["dependencies", "no-changelog"]
-  - package-ecosystem: pip
-    # the benchmark environment lock: every bump here is a real pin change the evaluation image picks up
-    directory: /requirements
-    schedule:
-      interval: weekly
-      day: monday
-    groups:
-      bench-lock:
-        patterns: ["*"]
-    labels: ["dependencies", "no-changelog"]
+  # requirements/bench-cpu.lock.txt is not watched: a lock moves only through tools/release/lock.sh, which re-resolves
+  # the whole environment (RELEASING.md §4). A single-pin bump cannot be consistent (#899 raised mpmath past sympy's
+  # ceiling and opencv-python past MetaSim's) and the lock check rejects it as stale.
   - package-ecosystem: github-actions
     directory: /
     schedule:

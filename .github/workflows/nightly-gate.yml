@@ -65,7 +65,9 @@ jobs:
         run: tools/gate/report_failure.sh mujoco gate_out/mujoco
 
   isaacsim:
-    if: ${{ github.event_name == 'schedule' || inputs.sim == 'isaacsim' || inputs.sim == 'both' }}
+    # GPU_RUNNER (repository variable) is "true" once the self-hosted runner is registered (RELEASING.md §6); until
+    # then the lane is skipped instead of sitting queued for 24 h every night waiting for a runner that is not there
+    if: ${{ vars.GPU_RUNNER == 'true' && (github.event_name == 'schedule' || inputs.sim == 'isaacsim' || inputs.sim == 'both') }}
     runs-on: [self-hosted, gpu, roboverse]
     timeout-minutes: 300
     permissions:
