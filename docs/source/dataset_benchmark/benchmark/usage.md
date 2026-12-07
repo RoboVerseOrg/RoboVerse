@@ -134,12 +134,14 @@ group or `METASIM_SUITE_PACKAGES`:
 ```python
 from metasim.bench import BenchmarkSuite, EvalProtocol, SuiteTask, register_suite
 
-register_suite(BenchmarkSuite(
-    name="my-suite",
-    simulator="mujoco",
-    splits={"core": ("stack_cube", "pick_cube"), "heldout": (SuiteTask(task="push_cube", robots=("yam",)),)},
-    protocol=EvalProtocol(episodes=50, demo_budget_factor=3.0),
-))
+register_suite(
+    BenchmarkSuite(
+        name="my-suite",
+        simulator="mujoco",
+        splits={"core": ("stack_cube", "pick_cube"), "heldout": (SuiteTask(task="push_cube", robots=("yam",)),)},
+        protocol=EvalProtocol(episodes=50, demo_budget_factor=3.0),
+    )
+)
 ```
 
 | suite | backend | splits | tasks |
@@ -276,8 +278,9 @@ From Python the same recorder hangs off the evaluator's observation hook:
 from metasim.bench import EpisodeVideoRecorder, EvalProtocol, ReplayPolicy, evaluate
 
 rec = EpisodeVideoRecorder("videos", stem="pick_cube__franka__mujoco__replay", camera="front")
-result = evaluate(env, ReplayPolicy(), EvalProtocol(episodes=10),
-                  on_episode=rec.on_episode, on_observation=rec.on_observation)
+result = evaluate(
+    env, ReplayPolicy(), EvalProtocol(episodes=10), on_episode=rec.on_episode, on_observation=rec.on_observation
+)
 result.notes["videos"] = rec.summary()
 ```
 
@@ -432,7 +435,7 @@ from metasim.task.registry import get_task_class
 cls = get_task_class("stack_cube")
 env = cls(cls.scenario.replace(simulator="mujoco", num_envs=1, headless=True), "cpu")
 result = evaluate(env, load_policy("replay"), EvalProtocol(episodes=10, seed=0), task_name="stack_cube")
-print(result.summary)          # {'episodes': 10, 'successes': ..., 'success_rate_ci95': [...], ...}
+print(result.summary)  # {'episodes': 10, 'successes': ..., 'success_rate_ci95': [...], ...}
 result.save("results/stack_cube_replay.json")
 ```
 
