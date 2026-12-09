@@ -60,7 +60,7 @@ jobs:
           docker inspect roboverse-eval:ci --format '{{json .Config.Labels}}' | tee out/labels.json
           ls -la out out/videos
           python3 -c "import json; r=json.load(open('out/pick_cube.json')); print(r['notes']['command']); print(r['provenance']['backend_versions'])"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
           name: eval-image-smoke
