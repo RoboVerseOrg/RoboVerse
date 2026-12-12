@@ -11,6 +11,7 @@ from metasim.scenario.scenario import ScenarioCfg, SimParamCfg
 from metasim.task.registry import register_task
 from metasim.task.rl_task import RLTaskEnv
 from metasim.utils.math import matrix_from_quat
+from metasim.utils.state import list_state_to_tensor
 
 # Default configuration as a global dictionary
 DEFAULT_CONFIG = {
@@ -136,7 +137,11 @@ class PickPlaceBase(RLTaskEnv):
         """
         from copy import deepcopy
 
-        states = deepcopy(states)
+        # The benchmark supplies one dict per env, while training starts from a TensorState.
+        if isinstance(states, list):
+            states = list_state_to_tensor(self.handler, states, self.device)
+        else:
+            states = deepcopy(states)
 
         rand_config = DEFAULT_CONFIG["randomization"]
 

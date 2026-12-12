@@ -14,6 +14,9 @@ release.
 
 ### Changed
 
+- `embodiedgen.put_mug` and `pick_place.pour_water` fetch missing demo assets from a pinned revision of
+  Horizon Robotics' EmbodiedGenData. The pouring task also finds its packaged MuJoCo markers outside the checkout
+  and can reset from the list of initial states supplied by `bench run`.
 - The nightly gate's Isaac Sim lane runs only when the `GPU_RUNNER` repository variable is `"true"` (the self-hosted
   runner exists); before, every night queued a job for 24 hours against a runner that was not registered.
 - Dependabot no longer edits `requirements/bench-cpu.lock.txt`: the lock moves only through `tools/release/lock.sh`,

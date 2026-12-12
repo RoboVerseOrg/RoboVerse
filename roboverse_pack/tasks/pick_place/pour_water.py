@@ -2,15 +2,22 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import torch
 
 from metasim.constants import PhysicStateType
 from metasim.scenario.objects import PrimitiveCubeCfg, RigidObjCfg
 from metasim.scenario.scenario import ScenarioCfg, SimParamCfg
 from metasim.task.registry import register_task
+from roboverse_pack.asset.embodiedgen import register_demo_assets
 
 from .base import DEFAULT_CONFIG as BASE_DEFAULT_CONFIG
 from .base import PickPlaceBase
+
+register_demo_assets()
+
+_AXIS_MARKER_MJCF = str(Path(__file__).parent / "marker" / "axis_marker.xml")
 
 DEFAULT_CONFIG = {
     "action_scale": 0.04,
@@ -79,7 +86,7 @@ class PickPlacePourWater(PickPlaceBase):
             RigidObjCfg(
                 name="traj_marker_0",
                 urdf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.urdf",
-                mjcf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.xml",
+                mjcf_path=_AXIS_MARKER_MJCF,
                 usd_path="roboverse_pack/tasks/pick_place/marker/axis_marker.usd",
                 scale=1.0,
                 physics=PhysicStateType.XFORM,
@@ -90,7 +97,7 @@ class PickPlacePourWater(PickPlaceBase):
             RigidObjCfg(
                 name="traj_marker_1",
                 urdf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.urdf",
-                mjcf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.xml",
+                mjcf_path=_AXIS_MARKER_MJCF,
                 usd_path="roboverse_pack/tasks/pick_place/marker/axis_marker.usd",
                 scale=1.0,
                 physics=PhysicStateType.XFORM,
@@ -101,7 +108,7 @@ class PickPlacePourWater(PickPlaceBase):
             RigidObjCfg(
                 name="traj_marker_2",
                 urdf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.urdf",
-                mjcf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.xml",
+                mjcf_path=_AXIS_MARKER_MJCF,
                 usd_path="roboverse_pack/tasks/pick_place/marker/axis_marker.usd",
                 scale=1.0,
                 physics=PhysicStateType.XFORM,
@@ -112,7 +119,7 @@ class PickPlacePourWater(PickPlaceBase):
             RigidObjCfg(
                 name="traj_marker_3",
                 urdf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.urdf",
-                mjcf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.xml",
+                mjcf_path=_AXIS_MARKER_MJCF,
                 usd_path="roboverse_pack/tasks/pick_place/marker/axis_marker.usd",
                 scale=1.0,
                 physics=PhysicStateType.XFORM,
@@ -123,7 +130,7 @@ class PickPlacePourWater(PickPlaceBase):
             RigidObjCfg(
                 name="traj_marker_4",
                 urdf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.urdf",
-                mjcf_path="roboverse_pack/tasks/pick_place/marker/axis_marker.xml",
+                mjcf_path=_AXIS_MARKER_MJCF,
                 usd_path="roboverse_pack/tasks/pick_place/marker/axis_marker.usd",
                 scale=1.0,
                 physics=PhysicStateType.XFORM,
