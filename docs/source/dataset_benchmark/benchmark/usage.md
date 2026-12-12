@@ -109,6 +109,12 @@ It writes the ordinary result files, `health.json` and `health.md` to `--out-dir
 task is `low`, `unreliable`, `flaky`, `invalid` or `error`, so it can guard a release. The nightly gate runs
 it with `--floor --repeat 2` on every registered task (`tools/gate/nightly.sh`).
 
+`embodiedgen.put_mug` and `pick_place.pour_water` use the table, mug and vase from
+[EmbodiedGenData](https://huggingface.co/datasets/HorizonRobotics/EmbodiedGenData/tree/58258b50a0fc95034f2f3cc03b332ec6f72b91fd/demo_assets).
+If the data repos lack a file, it is fetched from that revision into
+`roboverse_data/assets/EmbodiedGenData/demo_assets/`. Both tasks define initial states without demo actions,
+so an explicit health check reports `no-demos` once they load.
+
 ## Suites
 
 A suite fixes a task list, in splits, under one protocol, and scores it **task-macro**: the mean of

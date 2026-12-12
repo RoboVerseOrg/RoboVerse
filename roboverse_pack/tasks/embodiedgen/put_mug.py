@@ -9,8 +9,11 @@ from metasim.scenario.objects import RigidObjCfg
 from metasim.scenario.scenario import ScenarioCfg
 from metasim.task.checkers import DetectedChecker, RelativeBboxDetector
 from metasim.task.registry import register_task
+from roboverse_pack.asset.embodiedgen import register_demo_assets
 
 from .base import EmbodiedGenBaseTask
+
+register_demo_assets()
 
 
 @register_task("embodiedgen.put_mug", "put_mug")
