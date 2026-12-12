@@ -44,6 +44,8 @@ a file the replay did not read.
 
 Non-finite physical state values fail replay validation: `state_distance` reports an infinite
 deviation and the affected quantity, including when both states contain the same infinity.
+Action replay (L0) and state-anchored replay (L1) also fail if a checked state has no
+comparable physical quantities or if no states were checked.
 
 ## Measured
 

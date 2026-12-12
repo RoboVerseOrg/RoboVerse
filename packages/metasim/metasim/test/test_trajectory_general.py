@@ -246,6 +246,49 @@ def test_replay_refuses_entities_or_joints_the_handler_does_not_have_and_never_p
     assert "nothing compared" in report.worst_key
 
 
+@pytest.mark.parametrize("missing_at", [0, 1, None])
+def test_replay_requires_comparable_quantities_at_every_checked_state(missing_at):
+    """An empty initial read-back or post-step state must fail its respective replay check."""
+    from metasim.utils.replay import Trajectory, verify_action_replay, verify_state_replay
+
+    states = [_state(0.0), _state(0.1)]
+    observed = states.copy()
+    if missing_at is not None:
+        observed[missing_at] = TensorState(objects={}, robots={}, cameras={}, extras={})
+
+    def handler():
+        readings = iter(observed)
+        return SimpleNamespace(
+            get_states=lambda mode: next(readings),
+            set_states=lambda state: None,
+            set_dof_targets=lambda action: None,
+            simulate=lambda: None,
+        )
+
+    trajectory = Trajectory(states=states, actions=[torch.zeros(2, 2)])
+    action = verify_action_replay(handler(), trajectory)
+    roundtrip, one_step = verify_state_replay(handler(), trajectory)
+    assert (action.passed, roundtrip.passed, one_step.passed) == (
+        missing_at is None,
+        missing_at != 0,
+        missing_at != 1,
+    )
+    if missing_at is None:
+        assert action.compared_keys == roundtrip.compared_keys == one_step.compared_keys == 4
+    else:
+        assert action.worst_step == missing_at
+        assert "nothing compared" in action.worst_key
+
+
+def test_state_replay_fails_when_there_are_no_anchors_to_check():
+    from metasim.utils.replay import Trajectory, verify_state_replay
+
+    trajectory = Trajectory(states=[_state(0.0)], actions=[])
+    roundtrip, one_step = verify_state_replay(None, trajectory)
+    assert roundtrip.passed is False and one_step.passed is False
+    assert roundtrip.compared_keys == one_step.compared_keys == 0
+
+
 def test_asset_files_distinguish_primitives_from_missing_files(tmp_path):
     """A primitive shape configures no asset (nothing to hash, nothing to warn about); a config whose
     file is absent on this machine is reported as unresolved so the recorder can say so."""
