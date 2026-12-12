@@ -19,6 +19,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- L0 and L1 replay validation fails if any checked state has no comparable physical quantities;
+  state-anchored replay also fails when there are no anchors to check.
+
 - `test_renderer_teardown_general` skips when `mujoco` is not installed (the PyBullet and SuperDex backend-compat
   lanes); the MuJoCo lights test accepts the string dm_control >= 1.0.52 returns for the headlight flag.
 - The MuJoCo handler drops its default ground when an attached robot or object ships a floor plane of its own (mjlab's

@@ -84,7 +84,7 @@ class ReplayReport:
     worst_key: str = ""
     per_step: list[float] = field(default_factory=list)
     compared_keys: int = 0
-    """Quantities compared per step (``robots/<name>/q`` etc.); zero means the check was vacuous."""
+    """Minimum quantities compared across checked steps; zero means at least one empty comparison or no steps."""
 
     def __str__(self) -> str:
         verdict = "PASS" if self.passed else "FAIL"
@@ -105,30 +105,31 @@ def record(handler, initial_state: TensorState, actions: list[torch.Tensor]) -> 
     return Trajectory(states=states, actions=list(actions))
 
 
-def _report(level: str, diffs: list[tuple[float, str]], tol: float) -> ReplayReport:
-    rep = ReplayReport(level=level, passed=True, tolerance=tol, per_step=[d for d, _ in diffs])
-    for t, (d, key) in enumerate(diffs):
+def _report(level: str, diffs: list[tuple[float, str, int]], tol: float) -> ReplayReport:
+    rep = ReplayReport(level=level, passed=False, tolerance=tol)
+    if not diffs:
+        rep.worst_key = "nothing compared: no replay states were checked"
+        return rep
+    rep.compared_keys = min(count for _, _, count in diffs)
+    for t, (d, key, count) in enumerate(diffs):
+        if count == 0:
+            d, key = math.inf, "nothing compared: no quantity had the same shape on both sides"
+        rep.per_step.append(d)
         if d > rep.worst:
             rep.worst, rep.worst_step, rep.worst_key = d, t, key
-    rep.passed = rep.worst <= tol
+    rep.passed = rep.compared_keys > 0 and rep.worst <= tol
     return rep
 
 
 def verify_action_replay(handler, traj: Trajectory, *, tol: float = 1e-4) -> ReplayReport:
     """L0: replay ``traj.actions`` from ``traj.states[0]`` and compare every state to the recording."""
     handler.set_states(traj.states[0])
-    first = _state_distance(handler.get_states(mode="tensor"), traj.states[0])
-    diffs = [first[:2]]
+    diffs = [_state_distance(handler.get_states(mode="tensor"), traj.states[0])]
     for t, a in enumerate(traj.actions):
         handler.set_dof_targets(a)
         handler.simulate()
-        diffs.append(state_distance(handler.get_states(mode="tensor"), traj.states[t + 1]))
-    report = _report("L0 action replay", diffs, tol)
-    report.compared_keys = first[2]
-    if report.compared_keys == 0:
-        report.passed = False
-        report.worst_key = "nothing compared: no quantity had the same shape on both sides"
-    return report
+        diffs.append(_state_distance(handler.get_states(mode="tensor"), traj.states[t + 1]))
+    return _report("L0 action replay", diffs, tol)
 
 
 def verify_state_replay(
@@ -139,14 +140,14 @@ def verify_state_replay(
     For every ``every``-th recorded state, write it back and check (a) it reads back unchanged and
     (b) one recorded action from it reproduces the recorded next state.
     """
-    roundtrip: list[tuple[float, str]] = []
-    one_step: list[tuple[float, str]] = []
+    roundtrip: list[tuple[float, str, int]] = []
+    one_step: list[tuple[float, str, int]] = []
     for t in range(0, len(traj.actions), every):
         handler.set_states(traj.states[t])
-        roundtrip.append(state_distance(handler.get_states(mode="tensor"), traj.states[t]))
+        roundtrip.append(_state_distance(handler.get_states(mode="tensor"), traj.states[t]))
         handler.set_dof_targets(traj.actions[t])
         handler.simulate()
-        one_step.append(state_distance(handler.get_states(mode="tensor"), traj.states[t + 1]))
+        one_step.append(_state_distance(handler.get_states(mode="tensor"), traj.states[t + 1]))
     return _report("L1 state round-trip", roundtrip, tol_roundtrip), _report("L1 one-step", one_step, tol_step)
 
 
