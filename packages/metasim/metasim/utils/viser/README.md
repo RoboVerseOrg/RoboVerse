@@ -91,9 +91,9 @@ CONFIG = {
 
 ```python
 wrapper = TaskViserWrapper(env)
-print(wrapper.num_envs)      # forwarded to env.num_envs
-print(wrapper.num_actions)   # forwarded to env.num_actions
-print(wrapper.num_obs)       # forwarded to env.num_obs
+print(wrapper.num_envs)  # forwarded to env.num_envs
+print(wrapper.num_actions)  # forwarded to env.num_actions
+print(wrapper.num_obs)  # forwarded to env.num_obs
 print(wrapper.action_space)  # forwarded to env.action_space
 ```
 
