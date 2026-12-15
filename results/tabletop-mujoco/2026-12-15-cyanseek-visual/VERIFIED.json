@@ -1,0 +1,95 @@
+{
+  "status": "reproduced",
+  "by": "cyanseek (submitter)",
+  "commit": "7056d999cc938a0860b4c9ae6f999b20deea02b5",
+  "image": null,
+  "date": "2026-12-15",
+  "tolerance": 0.1,
+  "delta": 0.0,
+  "groups": [
+    {
+      "group": "remote under visual (seed 0, 50 episodes, 5 tasks)",
+      "files": [
+        "core__lift_peg_upright__franka__cyanseek-visual.json",
+        "core__pick_cube__franka__cyanseek-visual.json",
+        "core__pull_cube__franka__cyanseek-visual.json",
+        "core__push_cube__franka__cyanseek-visual.json",
+        "core__stack_cube__franka__cyanseek-visual.json"
+      ],
+      "command": [
+        "python",
+        "-m",
+        "metasim",
+        "bench",
+        "suite",
+        "run",
+        "--suite",
+        "tabletop-mujoco",
+        "--sim",
+        "mujoco",
+        "--seed",
+        "0",
+        "--episodes",
+        "50",
+        "--num-envs",
+        "1",
+        "--device",
+        "cpu",
+        "--out-dir",
+        "bench_results/b21_recheck/2026-12-15-cyanseek-visual/group0",
+        "--isolate",
+        "auto",
+        "--split",
+        "core",
+        "--policy-url",
+        "http://127.0.0.1:34417",
+        "--access",
+        "bench_results/b21_recheck/2026-12-15-cyanseek-visual/group0/access.json",
+        "--camera",
+        "il"
+      ],
+      "exit": 0,
+      "log": "bench_results/b21_recheck/2026-12-15-cyanseek-visual/group0/run.log",
+      "tasks": {
+        "lift_peg_upright": {
+          "submitted": 1.0,
+          "episodes": 50,
+          "reproduced": 1.0,
+          "delta": 0.0,
+          "ok": true
+        },
+        "pick_cube": {
+          "submitted": 1.0,
+          "episodes": 50,
+          "reproduced": 1.0,
+          "delta": 0.0,
+          "ok": true
+        },
+        "pull_cube": {
+          "submitted": 1.0,
+          "episodes": 50,
+          "reproduced": 1.0,
+          "delta": 0.0,
+          "ok": true
+        },
+        "push_cube": {
+          "submitted": 1.0,
+          "episodes": 50,
+          "reproduced": 1.0,
+          "delta": 0.0,
+          "ok": true
+        },
+        "stack_cube": {
+          "submitted": 1.0,
+          "episodes": 50,
+          "reproduced": 1.0,
+          "delta": 0.0,
+          "ok": true
+        }
+      },
+      "delta": 0.0,
+      "ok": true
+    }
+  ],
+  "skipped": []
+}
