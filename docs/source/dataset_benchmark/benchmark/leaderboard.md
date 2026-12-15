@@ -10,41 +10,47 @@ Submissions that cannot pass those checks are listed as provisional, apart, and 
 
 ## tabletop-mujoco
 
-1 reproducible submission(s), 3 provisional; 80 result files. Tasks: pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright.
+2 reproducible submission(s), 3 provisional; 85 result files. Tasks: pick_cube, stack_cube, push_cube, pull_cube, lift_peg_upright.
 
 ### Methods x tiers
 
-| method | privileged |
-|---|---|
-| scripted (scripted) | 0.900 (5 tasks, 250 ep) |
-| hold | 0.000 (5 tasks, 250 ep) |
-| random | 0.000 (5 tasks, 250 ep) |
-| replay | 1.000 (5 tasks, 250 ep) |
+| method | privileged | visual |
+|---|---|---|
+| cyanseek-visual (scripted) |  | 1.000 (5 tasks, 250 ep) |
+| scripted (scripted) | 0.900 (5 tasks, 250 ep) |  |
+| hold | 0.000 (5 tasks, 250 ep) |  |
+| random | 0.000 (5 tasks, 250 ep) |  |
+| replay | 1.000 (5 tasks, 250 ep) |  |
 
 `*`: fewer tasks than the full set; macros are not comparable across such cells. `mixed protocols`: the cell received results that are not comparable (different robots, caps, instance pools, revisions or num_envs) and is not pooled.
 
-| task | method | privileged |
-|---|---|---|
-| lift_peg_upright | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
-| lift_peg_upright | hold | 0.000 [0.00, 0.07] n=50 |
-| lift_peg_upright | random | 0.000 [0.00, 0.07] n=50 |
-| lift_peg_upright | replay | 1.000 [0.93, 1.00] n=50 |
-| pick_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
-| pick_cube | hold | 0.000 [0.00, 0.07] n=50 |
-| pick_cube | random | 0.000 [0.00, 0.07] n=50 |
-| pick_cube | replay | 1.000 [0.93, 1.00] n=50 |
-| pull_cube | scripted (scripted) | 0.580 [0.44, 0.71] n=50 |
-| pull_cube | hold | 0.000 [0.00, 0.07] n=50 |
-| pull_cube | random | 0.000 [0.00, 0.07] n=50 |
-| pull_cube | replay | 1.000 [0.93, 1.00] n=50 |
-| push_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |
-| push_cube | hold | 0.000 [0.00, 0.07] n=50 |
-| push_cube | random | 0.000 [0.00, 0.07] n=50 |
-| push_cube | replay | 1.000 [0.93, 1.00] n=50 |
-| stack_cube | scripted (scripted) | 0.920 [0.81, 0.97] n=50 |
-| stack_cube | hold | 0.000 [0.00, 0.07] n=50 |
-| stack_cube | random | 0.000 [0.00, 0.07] n=50 |
-| stack_cube | replay | 1.000 [0.93, 1.00] n=50 |
+| task | method | privileged | visual |
+|---|---|---|---|
+| lift_peg_upright | cyanseek-visual (scripted) |  | 1.000 [0.93, 1.00] n=50 |
+| lift_peg_upright | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |  |
+| lift_peg_upright | hold | 0.000 [0.00, 0.07] n=50 |  |
+| lift_peg_upright | random | 0.000 [0.00, 0.07] n=50 |  |
+| lift_peg_upright | replay | 1.000 [0.93, 1.00] n=50 |  |
+| pick_cube | cyanseek-visual (scripted) |  | 1.000 [0.93, 1.00] n=50 |
+| pick_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |  |
+| pick_cube | hold | 0.000 [0.00, 0.07] n=50 |  |
+| pick_cube | random | 0.000 [0.00, 0.07] n=50 |  |
+| pick_cube | replay | 1.000 [0.93, 1.00] n=50 |  |
+| pull_cube | cyanseek-visual (scripted) |  | 1.000 [0.93, 1.00] n=50 |
+| pull_cube | scripted (scripted) | 0.580 [0.44, 0.71] n=50 |  |
+| pull_cube | hold | 0.000 [0.00, 0.07] n=50 |  |
+| pull_cube | random | 0.000 [0.00, 0.07] n=50 |  |
+| pull_cube | replay | 1.000 [0.93, 1.00] n=50 |  |
+| push_cube | cyanseek-visual (scripted) |  | 1.000 [0.93, 1.00] n=50 |
+| push_cube | scripted (scripted) | 1.000 [0.93, 1.00] n=50 |  |
+| push_cube | hold | 0.000 [0.00, 0.07] n=50 |  |
+| push_cube | random | 0.000 [0.00, 0.07] n=50 |  |
+| push_cube | replay | 1.000 [0.93, 1.00] n=50 |  |
+| stack_cube | cyanseek-visual (scripted) |  | 1.000 [0.93, 1.00] n=50 |
+| stack_cube | scripted (scripted) | 0.920 [0.81, 0.97] n=50 |  |
+| stack_cube | hold | 0.000 [0.00, 0.07] n=50 |  |
+| stack_cube | random | 0.000 [0.00, 0.07] n=50 |  |
+| stack_cube | replay | 1.000 [0.93, 1.00] n=50 |  |
 
 ### 2026-11-30-baselines
 
@@ -99,6 +105,30 @@ Provenance, one row per result file:
 | stack_cube | random | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy random --device cpu --out-dir bench_results/suites/tabletop-mujoco/random` |
 | stack_cube | replay | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.1 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy replay --device cpu --out-dir bench_results/suites/tabletop-mujoco/replay` |
 | stack_cube | scripted | privileged | 50 | 0 | `43535d732a` | 250 (task (below the demo budget)) | 0.3 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --sim mujoco --policy metasim.bench.skills:ScriptedPolicy --device cpu --out-dir bench_results/suites/tabletop-mujoco/scriptedpolicy` |
+
+### 2026-12-15-cyanseek-visual
+
+- simulators: mujoco; policies: cyanseek-visual; 250 episodes in 5 files
+- MetaSim 1.0.0; commit(s) `7056d999cc`; dm-control 1.0.45, mujoco 3.17.0
+- verification: **reproduced** by cyanseek (submitter) on 2026-12-15 at `7056d999cc`, delta 0.0
+
+| task | robots | simulator | rule | access | policy | runs | episodes | success rate | 95% CI | mean steps |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | franka | mujoco | first, budget 3x p75 | visual | cyanseek-visual | 1 | 50 | 1.000 | [0.929, 1.000] | 290.0 |
+| pick_cube | franka | mujoco | first, budget 3x p75 | visual | cyanseek-visual | 1 | 50 | 1.000 | [0.929, 1.000] | 106.8 |
+| pull_cube | franka | mujoco | first, budget 3x p75 | visual | cyanseek-visual | 1 | 50 | 1.000 | [0.929, 1.000] | 91.2 |
+| push_cube | franka | mujoco | first, budget 3x p75 | visual | cyanseek-visual | 1 | 50 | 1.000 | [0.929, 1.000] | 81.0 |
+| stack_cube | franka | mujoco | first, budget 3x p75 | visual | cyanseek-visual | 1 | 50 | 1.000 | [0.929, 1.000] | 162.5 |
+
+Provenance, one row per result file:
+
+| task | policy | tier | episodes | seed | commit | cap (source) | s / episode | checkpoint | usage | command |
+|---|---|---|---|---|---|---|---|---|---|---|
+| lift_peg_upright | cyanseek-visual | visual | 50 | 0 | `7056d999cc` | 738 (demos) | 93.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --device cpu --num-envs 1 --policy-url http://127.0.0.1:37903 --require-metadata model_revision=37306f8f7f6d5f401e89f30e7b14bd5001c6afd7 --access visual --camera il --obs-key robots/franka/joint_pos --obs-key robots/franka/root_state --obs-key cameras/camera0/rgb --obs-key cameras/camera0/intrinsics --out-dir bench_results/b21` |
+| pick_cube | cyanseek-visual | visual | 50 | 0 | `7056d999cc` | 250 (task (below the demo budget)) | 34.3 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --device cpu --num-envs 1 --policy-url http://127.0.0.1:37903 --require-metadata model_revision=37306f8f7f6d5f401e89f30e7b14bd5001c6afd7 --access visual --camera il --obs-key robots/franka/joint_pos --obs-key robots/franka/root_state --obs-key cameras/camera0/rgb --obs-key cameras/camera0/intrinsics --out-dir bench_results/b21` |
+| pull_cube | cyanseek-visual | visual | 50 | 0 | `7056d999cc` | 237 (demos) | 29.9 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --device cpu --num-envs 1 --policy-url http://127.0.0.1:37903 --require-metadata model_revision=37306f8f7f6d5f401e89f30e7b14bd5001c6afd7 --access visual --camera il --obs-key robots/franka/joint_pos --obs-key robots/franka/root_state --obs-key cameras/camera0/rgb --obs-key cameras/camera0/intrinsics --out-dir bench_results/b21` |
+| push_cube | cyanseek-visual | visual | 50 | 0 | `7056d999cc` | 216 (demos) | 26.2 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --device cpu --num-envs 1 --policy-url http://127.0.0.1:37903 --require-metadata model_revision=37306f8f7f6d5f401e89f30e7b14bd5001c6afd7 --access visual --camera il --obs-key robots/franka/joint_pos --obs-key robots/franka/root_state --obs-key cameras/camera0/rgb --obs-key cameras/camera0/intrinsics --out-dir bench_results/b21` |
+| stack_cube | cyanseek-visual | visual | 50 | 0 | `7056d999cc` | 250 (task (below the demo budget)) | 52.6 | - | - | `python -m metasim bench suite run --suite tabletop-mujoco --device cpu --num-envs 1 --policy-url http://127.0.0.1:37903 --require-metadata model_revision=37306f8f7f6d5f401e89f30e7b14bd5001c6afd7 --access visual --camera il --obs-key robots/franka/joint_pos --obs-key robots/franka/root_state --obs-key cameras/camera0/rgb --obs-key cameras/camera0/intrinsics --out-dir bench_results/b21` |
 
 ### Provisional submissions
 
