@@ -14,6 +14,8 @@ release.
 
 ### Changed
 
+- `RobotImageDataset` training and validation batches work on CPU-only PyTorch builds. Both keep their
+  NumPy-backed tensor views without trying to allocate unused pinned copies.
 - The nightly gate's Isaac Sim lane runs only when the `GPU_RUNNER` repository variable is `"true"` (the self-hosted
   runner exists); before, every night queued a job for 24 hours against a runner that was not registered.
 - Dependabot no longer edits `requirements/bench-cpu.lock.txt`: the lock moves only through `tools/release/lock.sh`,
