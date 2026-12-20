@@ -87,8 +87,6 @@ class RobotImageDataset(BaseImageDataset):
             for k, v in self.sampler.replay_buffer.items()
         }
         self.buffers_torch = {k: torch.from_numpy(v) for k, v in self.buffers.items()}
-        for v in self.buffers_torch.values():
-            v.pin_memory()
 
     def get_validation_dataset(self):
         val_set = copy.copy(self)
@@ -106,8 +104,6 @@ class RobotImageDataset(BaseImageDataset):
         # scribble over a train batch (and vice-versa).
         val_set.buffers = {k: v.copy() for k, v in self.buffers.items()}
         val_set.buffers_torch = {k: torch.from_numpy(v) for k, v in val_set.buffers.items()}
-        for v in val_set.buffers_torch.values():
-            v.pin_memory()
         return val_set
 
     def get_normalizer(self, mode="limits", **kwargs):

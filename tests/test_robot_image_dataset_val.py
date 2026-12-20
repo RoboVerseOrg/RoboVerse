@@ -21,6 +21,24 @@ pytestmark = pytest.mark.requires_optional("zarr", "numcodecs", extra="learn")
 
 
 @pytest.mark.general
+def test_image_batches_share_numpy_storage_on_cpu(monkeypatch):
+    import roboverse_learn.il.datasets.robot_image_dataset as mod
+
+    replay = mod.ReplayBuffer.create_empty_numpy()
+    for value in (1, 2):
+        replay.add_episode({"state": np.full((2, 3), value, dtype=np.float32)})
+    monkeypatch.setattr(mod.ReplayBuffer, "copy_from_path", lambda *args, **kwargs: replay)
+    train = mod.RobotImageDataset("unused", val_ratio=0.5, batch_size=1)
+    validation = train.get_validation_dataset()
+
+    for dataset in (train, validation):
+        batch = dataset[np.array([0])]["state"]
+        assert np.shares_memory(batch.numpy(), dataset.buffers["state"])
+        torch.testing.assert_close(batch[0], dataset[0]["state"])
+    assert not np.shares_memory(train.buffers["state"], validation.buffers["state"])
+
+
+@pytest.mark.general
 def test_validation_dataset_has_independent_buffers(monkeypatch):
     import roboverse_learn.il.datasets.robot_image_dataset as mod
 
