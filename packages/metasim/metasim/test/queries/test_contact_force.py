@@ -121,3 +121,36 @@ def test_mujoco_contact_frame_helper_reports_world_frame_support_force():
     assert np.linalg.norm(cube) == pytest.approx(9.81, rel=0.05), cube
     assert cube[2] / np.linalg.norm(cube) == pytest.approx(1.0, abs=0.05), cube
     assert forces[model.body("world").id][2] == pytest.approx(-cube[2], rel=1e-6)
+
+
+@pytest.mark.general
+def test_contact_forces_mujoco_solves_constraints_under_dm_control_legacy_step():
+    """dm_control's default legacy_step ends Physics.step() on mj_step1, leaving data.efc_force
+    unsolved for the new contacts (uninitialized arena bytes on MuJoCo 4.x when ncon grows).
+    ContactForces._get_contact_forces_mujoco() must produce a valid upward support force
+    without perturbing subsequent simulation steps.
+    """
+    pytest.importorskip("mujoco")
+    dm_mujoco = pytest.importorskip("dm_control.mujoco")
+    from types import SimpleNamespace
+
+    xml = """
+    <mujoco><option gravity="0 0 -9.81" timestep="0.005"/>
+      <worldbody>
+        <geom name="floor" type="plane" size="5 5 0.1"/>
+        <body name="box_a" pos="0 0 0.25"><freejoint/><geom type="box" size="0.05 0.05 0.05" mass="1"/></body>
+        <body name="box_b" pos="0 0 0.55"><freejoint/><geom type="box" size="0.05 0.05 0.05" mass="1"/></body>
+        <body name="box_c" pos="0 0 0.85"><freejoint/><geom type="box" size="0.05 0.05 0.05" mass="1"/></body>
+      </worldbody>
+    </mujoco>"""
+    physics = dm_mujoco.Physics.from_xml_string(xml)
+    assert physics.legacy_step is True
+    for _ in range(400):
+        physics.step()
+
+    query = ContactForces(history_length=1)
+    query.handler = SimpleNamespace(physics=physics, device="cpu")
+    forces = query._get_contact_forces_mujoco()
+    total_boxes = forces[1:].sum(dim=0)
+    assert total_boxes[2] == pytest.approx(3 * 9.81, rel=0.1), total_boxes.tolist()
+    assert forces[0, 2] == pytest.approx(-total_boxes[2].item(), rel=1e-5)

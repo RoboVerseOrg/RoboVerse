@@ -93,8 +93,8 @@ class BackendVersionReport:
 # honest: widen ``spec`` only with a passing run, bump ``tested`` from the backend-compat workflow.
 BACKEND_REQUIREMENTS: dict[SimType, tuple[Requirement, ...]] = {
     SimType.MUJOCO: (
-        Requirement("mujoco", ">=3.2,<3.18", tested="3.17.0"),
-        Requirement("dm-control", ">=1.0.20,<2", tested="1.0.45"),
+        Requirement("mujoco", ">=3.2,<4.3", tested="4.2.0"),
+        Requirement("dm-control", ">=1.0.20,<2", tested="1.0.54"),
     ),
     SimType.MJX: (
         Requirement("mujoco", ">=3.2,<3.14", tested="3.12.0"),

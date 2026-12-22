@@ -26,7 +26,7 @@ def _fake_installed(monkeypatch, table: dict[str, str | None]):
 def test_unsupported_version_raises_with_both_versions_in_the_message(monkeypatch):
     _fake_installed(monkeypatch, {"mujoco": "2.3.7", "dm-control": "1.0.45"})
     monkeypatch.delenv("METASIM_SKIP_VERSION_CHECK", raising=False)
-    with pytest.raises(v.BackendVersionError, match=r"mujoco 2\.3\.7 \(supported: >=3\.2,<3\.18\)"):
+    with pytest.raises(v.BackendVersionError, match=r"mujoco 2\.3\.7 \(supported: >=3\.2,<4\.3\)"):
         v.enforce_backend_versions(SimType.MUJOCO)
 
 
@@ -40,7 +40,7 @@ def test_skip_env_downgrades_the_error_to_a_warning(monkeypatch):
 
 @pytest.mark.general
 def test_untested_version_inside_the_range_is_reported_not_refused(monkeypatch):
-    _fake_installed(monkeypatch, {"mujoco": "3.13.0", "dm-control": "1.0.45"})
+    _fake_installed(monkeypatch, {"mujoco": "3.13.0", "dm-control": "1.0.54"})
     monkeypatch.delenv("METASIM_SKIP_VERSION_CHECK", raising=False)
     v._WARNED.clear()
     report = v.enforce_backend_versions(SimType.MUJOCO)

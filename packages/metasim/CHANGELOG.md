@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- MuJoCo backend now supports `mujoco >=3.2,<4.3` (verified with `mujoco 4.2.0` and `dm-control 1.0.54`).
 - The MuJoCo handler creates its offscreen renderer at the first camera render, at that camera's size, instead of a
   640x480 one at launch. A handler without cameras opens no OpenGL context, so physics-only runs work where MuJoCo's
   OpenGL is switched off (`MUJOCO_GL=disable`, the hosted CI runners); a camera render in that state raises a
@@ -18,6 +19,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python >= 3.10.
 
 ### Fixed
+
+- `ContactForces._get_contact_forces_mujoco` now runs `physics.forward()` when `dm_control`'s `legacy_step` is active
+  and contacts exist, so `data.efc_force` is solved for the post-`mj_step1` contacts instead of reading uninitialized
+  arena memory on MuJoCo 4.x.
+- Removed the last remaining `@torch.jit.script` decorator in `metasim.utils.obs_utils` (`depth_image_to_point_cloud_GPU`)
+  for PyTorch releases where `torch.jit.script` has been removed.
+- Randomization test suite skips camera pixel `data_types` on MuJoCo when `MUJOCO_GL=disable`, so non-visual
+  randomization tests (`test_object_randomizer`) do not trigger offscreen OpenGL rendering in headless CI.
 
 - `test_renderer_teardown_general` skips when `mujoco` is not installed (the PyBullet and SuperDex backend-compat
   lanes); the MuJoCo lights test accepts the string dm_control >= 1.0.52 returns for the headlight flag.

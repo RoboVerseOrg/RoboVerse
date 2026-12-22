@@ -18,6 +18,9 @@ def get_randomization_scenario(sim: str, num_envs: int) -> ScenarioCfg:
     from metasim.scenario.cameras import PinholeCameraCfg
     from metasim.scenario.lights import DiskLightCfg
     from metasim.scenario.objects import PrimitiveCubeCfg, PrimitiveSphereCfg
+    from metasim.sim.gl import gl_disabled
+
+    camera_data_types = [] if (sim == "mujoco" and gl_disabled()) else ["rgb", "depth"]
 
     return ScenarioCfg(
         simulator=sim,
@@ -53,6 +56,7 @@ def get_randomization_scenario(sim: str, num_envs: int) -> ScenarioCfg:
         cameras=[
             PinholeCameraCfg(
                 name="test_camera",
+                data_types=camera_data_types,
                 width=1024,
                 height=1024,
                 pos=(2.0, -2.0, 2.0),

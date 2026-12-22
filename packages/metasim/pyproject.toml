@@ -47,7 +47,7 @@ isaacgym = [
     "numpy<2",
     "fsspec",  # the former ceiling guarded a Python 3.8 bug; this package requires Python >= 3.10
 ]
-mujoco = ["mujoco>=3.2,<3.18", "dm-control>=1.0.20,<2"]
+mujoco = ["mujoco>=3.2,<4.3", "dm-control>=1.0.20,<2"]
 mjx = ["torch==2.7.0", "mujoco-mjx>=3.2.7,<3.14", "dm-control>=1.0.20,<2", "jax[cuda]==0.6.2"]
 sapien2 = ["sapien>=2.2,<3"]
 sapien3 = ["sapien>=3.0.0b1,<4"]

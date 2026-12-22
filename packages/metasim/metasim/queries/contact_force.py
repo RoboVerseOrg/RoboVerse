@@ -120,6 +120,12 @@ class ContactForces(BaseQueryType):
             torch.Tensor: shape (nbody, 3), contact forces for each body
         """
         model, data = self.handler.physics.model, self.handler.physics.data
+        # dm_control's default legacy_step ends Physics.step() on mj_step1, which refreshes contacts
+        # and reallocates the constraint arena without running mj_fwdConstraint. In MuJoCo 4.x,
+        # data.efc_force holds uninitialized arena bytes until forward dynamics solve the active
+        # constraints (without advancing time, qpos, or qvel).
+        if int(data.ncon) > 0 and getattr(self.handler.physics, "legacy_step", False):
+            self.handler.physics.forward()
         forces = mujoco_net_contact_forces_world(model, data)
         return torch.from_numpy(forces).to(device=self.handler.device, dtype=torch.float32)
 
