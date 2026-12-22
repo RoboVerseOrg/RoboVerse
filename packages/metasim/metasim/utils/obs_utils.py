@@ -113,7 +113,7 @@ def get_pcd_from_rgbd(depth, rgb_img, cam_intr_mat, cam_extr_mat):
     return pcd
 
 
-@torch.jit.script
+# @torch.jit.script removed: TorchScript is deprecated in torch 2.15 and removed in newer releases
 def depth_image_to_point_cloud_GPU(
     camera_tensor,
     camera_view_matrix_inv,

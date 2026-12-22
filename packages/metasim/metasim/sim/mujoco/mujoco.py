@@ -1022,12 +1022,14 @@ class MujocoHandler(BaseSimHandler):
                         rgb_np = self.renderer.render()
                     rgb = torch.from_numpy(rgb_np.copy()).unsqueeze(0)
                 elif sys.platform == "win32":
+                    self._require_gl()
                     rgb_np = self.physics.render(
                         width=camera.width, height=camera.height, camera_id=camera_id, depth=False
                     )
                     # Ensure numpy array -> torch tensor with shape (1, H, W, C)
                     rgb = torch.from_numpy(np.ascontiguousarray(rgb_np)).unsqueeze(0)
                 else:
+                    self._require_gl()
                     rgb_np = self.physics.render(
                         width=camera.width, height=camera.height, camera_id=camera_id, depth=False
                     )
@@ -1066,11 +1068,13 @@ class MujocoHandler(BaseSimHandler):
                                 raise RuntimeError("Depth rendering not supported by this mujoco.Renderer build.")
                     depth = torch.from_numpy(depth_np.copy()).unsqueeze(0)
                 elif sys.platform == "win32":
+                    self._require_gl()
                     depth_np = self.physics.render(
                         width=camera.width, height=camera.height, camera_id=camera_id, depth=True
                     )
                     depth = torch.from_numpy(np.ascontiguousarray(depth_np)).unsqueeze(0)
                 else:
+                    self._require_gl()
                     depth_np = self.physics.render(
                         width=camera.width, height=camera.height, camera_id=camera_id, depth=True
                     )
@@ -1304,18 +1308,22 @@ class MujocoHandler(BaseSimHandler):
         if not self.headless:
             self.viewer.sync()
 
+    def _require_gl(self) -> None:
+        """Raise an actionable error when camera rendering is requested under ``MUJOCO_GL=disable``."""
+        if gl_disabled():
+            # MuJoCo's ``Renderer`` and dm_control's ``physics.render`` fail with opaque errors here
+            raise RuntimeError(
+                f"MuJoCo cannot render cameras with MUJOCO_GL={os.environ.get('MUJOCO_GL')!r}: OpenGL is switched "
+                "off. Unset MUJOCO_GL (metasim.sim.gl picks EGL or OSMesa headless) or set it to egl / osmesa."
+            )
+
     def _new_renderer(self, width: int, height: int) -> None:
         """Replace the offscreen renderer: the previous one is closed, the new one's teardown registered.
 
         Every ``mujoco.Renderer`` this handler creates goes through here, so ``close()``, garbage
         collection and interpreter exit always release the renderer that is actually live.
         """
-        if gl_disabled():
-            # MuJoCo's ``Renderer`` dies inside its GL module here, with an AttributeError that names no cause
-            raise RuntimeError(
-                f"MuJoCo cannot render cameras with MUJOCO_GL={os.environ.get('MUJOCO_GL')!r}: OpenGL is switched "
-                "off. Unset MUJOCO_GL (metasim.sim.gl picks EGL or OSMesa headless) or set it to egl / osmesa."
-            )
+        self._require_gl()
         if self.renderer is not None and self._renderer_finalizer is not None:
             self._renderer_finalizer()
         self.renderer = mujoco.Renderer(self._mj_model, width=width, height=height)
