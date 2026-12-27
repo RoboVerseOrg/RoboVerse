@@ -278,7 +278,7 @@ def submissions(*, all_: bool, paths: list[str]) -> list[Path]:
                 if not (sub / PROVISIONAL_MARKER).exists() and _load_results(sub):
                     out.append(sub)
         return out
-    return [Path(p) for p in paths]
+    return [Path(p).resolve() for p in paths]
 
 
 def main(argv: list[str] | None = None) -> int:

@@ -146,6 +146,17 @@ def test_groups_this_machine_cannot_run_are_skipped_and_said(tool, tmp_path):
     assert any("--policy-url" in cmd for cmd in run.calls) and len(record["skipped"]) == 1
 
 
+@pytest.mark.parametrize("outcomes, status, exit_code", [((True, False), "reproduced", 0), ((True, True), "failed", 1)])
+def test_main_reports_a_relative_submission_path(tool, tmp_path, monkeypatch, capsys, outcomes, status, exit_code):
+    folder = _submission(tool.RESULTS, "2026-12-01-hold", {"core__a__franka__hold.json": _result("a", (True, False))})
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(tool.subprocess, "run", _fake_run({"a": outcomes}))
+
+    assert tool.main([str(folder.relative_to(tmp_path)), "--write"]) == exit_code
+    assert f"{folder.relative_to(tool.RESULTS)}: {status}" in capsys.readouterr().out
+    assert json.loads((folder / "VERIFIED.json").read_text())["status"] == status
+
+
 def test_main_writes_the_marker_and_skips_provisional_submissions(tool, tmp_path, monkeypatch, capsys):
     good = _submission(tool.RESULTS, "2026-12-01-hold", {"core__a__franka__hold.json": _result("a", (True, False))})
     provisional = _submission(tool.RESULTS, "2026-11-27-poc", {"core__a__franka__hold.json": _result("a", (True,))})
