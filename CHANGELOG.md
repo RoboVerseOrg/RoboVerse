@@ -35,6 +35,11 @@ release.
 - `results/robots/2026-12-01-mujoco-check/`: the MuJoCo robot sweep after these fixes (the robots page is regenerated
   from it).
 
+### Fixed
+
+- `tools/bench/verify_submission.py results/<suite>/<name>` now reports the verification outcome and returns the
+  corresponding exit code when given a relative path. It previously raised `ValueError` after the re-run.
+
 ## [1.0.0] - 2026-11-30
 
 ### Added
