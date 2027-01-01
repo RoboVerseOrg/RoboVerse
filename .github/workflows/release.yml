@@ -92,7 +92,7 @@ jobs:
         if: ${{ needs.pypi.result == 'skipped' }}
         run: |
           printf '\n> PyPI publishing was skipped (the `pypi` environment is not configured yet); install from the attached wheels.\n' >> release_notes.md
-      - uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3
         with:
           body_path: release_notes.md
           prerelease: ${{ needs.build.outputs.prerelease == 'true' }}
